@@ -377,15 +377,38 @@ footer a:hover {
   }
 }
 
-/* Responsiveness */
+/* Responsiveness & Mobile Accessibility for Rural Farmers */
 @media (max-width: 768px) {
   .hero-title {
-    font-size: 2rem;
+    font-size: 1.85rem;
   }
   .hero-subtitle {
     font-size: 1rem;
   }
   .section-padding {
+    padding: 2.5rem 1rem;
+  }
+  .btn,
+  .form-control,
+  .form-select,
+  .btn-custom-primary,
+  .btn-custom-outline,
+  .btn-custom-admin {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+  .navbar-custom .navbar-brand-text {
+    font-size: 1.05rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero-section {
     padding: 3rem 1rem;
+  }
+  .container,
+  .dashboard-container {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
   }
 }

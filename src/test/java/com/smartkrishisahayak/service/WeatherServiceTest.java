@@ -48,7 +48,7 @@ class WeatherServiceTest {
     }
 
     @Test
-    @DisplayName("Gracefully falls back to seasonal meteorological engine when live client returns null")
+    @DisplayName("Returns explicit unavailable status without fabricated temperature when live client returns null")
     void testGetWeatherDataFallback() {
         when(weatherClient.fetchLiveWeather(anyString(), anyString())).thenReturn(null);
 
@@ -56,10 +56,11 @@ class WeatherServiceTest {
 
         assertNotNull(data);
         assertEquals("Nashik", data.getLocation());
-        assertNotNull(data.getTemperature());
-        assertNotNull(data.getHumidity());
+        assertFalse(data.isAvailable());
         assertFalse(data.isLive());
-        assertTrue(data.getProvider().contains("Meteorological Advisory Model"));
+        assertNull(data.getTemperature());
+        assertNull(data.getHumidity());
+        assertNotNull(data.getUnavailableReason());
     }
 
     @Test

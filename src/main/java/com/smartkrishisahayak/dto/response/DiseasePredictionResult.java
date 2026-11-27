@@ -4,18 +4,23 @@ public class DiseasePredictionResult {
 
     private String diseaseName;
     private String pathogen;
-    private double confidence;
+    private Double confidence;
     private String severity;
     private String symptoms;
     private String organicRemedies;
     private String chemicalRemedies;
     private String preventiveMeasures;
     private String providerName;
+    private boolean trainedModelActive;
+    private boolean demonstrationMode;
+    private String advisoryEntryId;
+    private String imageAnalysisSummary;
+    private String modelIntegrationNote;
 
     public DiseasePredictionResult() {
     }
 
-    public DiseasePredictionResult(String diseaseName, String pathogen, double confidence, String severity,
+    public DiseasePredictionResult(String diseaseName, String pathogen, Double confidence, String severity,
                                    String symptoms, String organicRemedies, String chemicalRemedies,
                                    String preventiveMeasures, String providerName) {
         this.diseaseName = diseaseName;
@@ -27,9 +32,10 @@ public class DiseasePredictionResult {
         this.chemicalRemedies = chemicalRemedies;
         this.preventiveMeasures = preventiveMeasures;
         this.providerName = providerName;
+        this.trainedModelActive = confidence != null;
+        this.demonstrationMode = confidence == null;
     }
 
-    // Getters and Setters
     public String getDiseaseName() {
         return diseaseName;
     }
@@ -46,11 +52,11 @@ public class DiseasePredictionResult {
         this.pathogen = pathogen;
     }
 
-    public double getConfidence() {
+    public Double getConfidence() {
         return confidence;
     }
 
-    public void setConfidence(double confidence) {
+    public void setConfidence(Double confidence) {
         this.confidence = confidence;
     }
 
@@ -100,5 +106,45 @@ public class DiseasePredictionResult {
 
     public void setProviderName(String providerName) {
         this.providerName = providerName;
+    }
+
+    public boolean isTrainedModelActive() {
+        return trainedModelActive;
+    }
+
+    public void setTrainedModelActive(boolean trainedModelActive) {
+        this.trainedModelActive = trainedModelActive;
+    }
+
+    public boolean isDemonstrationMode() {
+        return demonstrationMode;
+    }
+
+    public void setDemonstrationMode(boolean demonstrationMode) {
+        this.demonstrationMode = demonstrationMode;
+    }
+
+    public String getAdvisoryEntryId() {
+        return advisoryEntryId;
+    }
+
+    public void setAdvisoryEntryId(String advisoryEntryId) {
+        this.advisoryEntryId = advisoryEntryId;
+    }
+
+    public String getImageAnalysisSummary() {
+        return imageAnalysisSummary;
+    }
+
+    public void setImageAnalysisSummary(String imageAnalysisSummary) {
+        this.imageAnalysisSummary = imageAnalysisSummary;
+    }
+
+    public String getModelIntegrationNote() {
+        return modelIntegrationNote;
+    }
+
+    public void setModelIntegrationNote(String modelIntegrationNote) {
+        this.modelIntegrationNote = modelIntegrationNote;
     }
 }

@@ -74,6 +74,9 @@ const EquipmentIrrigationApp = (() => {
 
     // Initial render
     renderAll();
+
+    // Crop-wise irrigation planner (Workflow D)
+    setupCropIrrigationPlanner();
   }
 
   function setupAuthNav() {
@@ -204,9 +207,138 @@ const EquipmentIrrigationApp = (() => {
   }
 
   function renderAll() {
+    renderSmallMediumConsiderations();
     renderEquipmentList();
     renderIrrigationList();
     renderSystemFlow();
+    renderCropIrrigationPlan();
+  }
+
+  function renderSmallMediumConsiderations() {
+    const listEl = document.getElementById('smallMediumEquipList');
+    if (!listEl || !data || !data.SMALL_MEDIUM_EQUIPMENT_CONSIDERATIONS) return;
+    const items = getLocalizedList(data.SMALL_MEDIUM_EQUIPMENT_CONSIDERATIONS);
+    listEl.innerHTML = items.map(item => `<li class="mb-1">${Utils.escapeHtml(item)}</li>`).join('');
+  }
+
+  function setupCropIrrigationPlanner() {
+    const form = document.getElementById('cropIrrigationPlannerForm');
+    const fetchBtn = document.getElementById('btnFetchIrrigationWeather');
+
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const cropParam = (params.get('crop') || '').toLowerCase();
+      const cropSelect = document.getElementById('irrigCropSelect');
+      if (cropParam && cropSelect) {
+        const matchedOpt = Array.from(cropSelect.options).find(o => cropParam.includes(o.value));
+        if (matchedOpt) cropSelect.value = matchedOpt.value;
+      }
+    } catch (e) {}
+
+    if (form) {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        renderCropIrrigationPlan();
+      });
+    }
+    ['irrigCropSelect', 'irrigStageSelect', 'irrigWeatherSelect'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('change', () => renderCropIrrigationPlan());
+    });
+
+    if (fetchBtn) {
+      fetchBtn.addEventListener('click', async () => {
+        const districtEl = document.getElementById('irrigDistrictInput');
+        const district = (districtEl && districtEl.value.trim()) ? districtEl.value.trim() : 'Pune';
+        const noteEl = document.getElementById('irrigWeatherLiveNote');
+        const weatherSel = document.getElementById('irrigWeatherSelect');
+        const origHtml = fetchBtn.innerHTML;
+        fetchBtn.disabled = true;
+        fetchBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Checking...';
+        try {
+          const res = await Api.get(`/api/v1/advisory/weather?district=${encodeURIComponent(district)}&language=${getLang()}`);
+          if (res && res.success && res.data && res.data.weatherAvailable !== false) {
+            const w = res.data;
+            let mapped = 'dry';
+            if ((w.precipitationMm != null && w.precipitationMm >= 2.0) || (w.weatherCondition || '').toLowerCase().includes('rain')) {
+              mapped = 'rain';
+            } else if (w.tempCelsius != null && w.tempCelsius >= 38.0) {
+              mapped = 'hot';
+            } else if (w.humidityPercent != null && w.humidityPercent >= 78) {
+              mapped = 'humid';
+            }
+            if (weatherSel) weatherSel.value = mapped;
+            if (noteEl) {
+              noteEl.classList.remove('d-none', 'alert-warning');
+              noteEl.classList.add('alert-info');
+              noteEl.innerHTML = `<i class="bi bi-broadcast me-1"></i> Live Weather in <strong>${Utils.escapeHtml(w.location)}</strong>: ${Utils.escapeHtml(w.temperature || '--')}, Humidity ${Utils.escapeHtml(w.humidity || '--')}, Precipitation ${Utils.escapeHtml(w.rainfallForecast || '0 mm')} (${Utils.escapeHtml(w.weatherCondition || '')}). Weather condition auto-selected below.`;
+            }
+            renderCropIrrigationPlan(w.tempCelsius, w.precipitationMm);
+          } else if (noteEl) {
+            noteEl.classList.remove('d-none', 'alert-info');
+            noteEl.classList.add('alert-warning');
+            noteEl.textContent = (res?.data?.unavailableReason) || 'Live weather is currently unavailable; please choose your field weather condition manually.';
+          }
+        } catch (err) {
+          if (noteEl) {
+            noteEl.classList.remove('d-none');
+            noteEl.classList.add('alert-warning');
+            noteEl.textContent = 'Could not reach live weather API. Select your local weather condition manually below.';
+          }
+        } finally {
+          fetchBtn.disabled = false;
+          fetchBtn.innerHTML = origHtml;
+        }
+      });
+    }
+
+    renderCropIrrigationPlan();
+  }
+
+  function renderCropIrrigationPlan(tempCelsius = null, rainMm = null) {
+    const out = document.getElementById('cropIrrigationPlanResult');
+    if (!out || !data || !data.evaluateCropIrrigationPlan) return;
+    const cropId = document.getElementById('irrigCropSelect')?.value || 'cotton';
+    const growthStage = document.getElementById('irrigStageSelect')?.value || 'flowering';
+    const weatherCondition = document.getElementById('irrigWeatherSelect')?.value || 'dry';
+
+    const plan = data.evaluateCropIrrigationPlan({ cropId, growthStage, weatherCondition, tempCelsius, rainMm });
+    const s = plan.schedule;
+
+    out.innerHTML = `
+      <div class="p-3 rounded-3 bg-light border">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <h5 class="fw-bold text-dark m-0">${Utils.escapeHtml(getLocalizedText(s.cropName))}</h5>
+          <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+            ${Utils.escapeHtml(getLocalizedText(s.waterNeed))}
+          </span>
+        </div>
+        <div class="small text-secondary mb-2">
+          <strong>Preferred System:</strong> ${Utils.escapeHtml(getLocalizedText(s.preferredMethod))}
+        </div>
+        <div class="alert ${plan.isRainPaused ? 'alert-warning' : 'alert-info'} py-2 px-3 small mb-2">
+          <strong><i class="bi bi-cloud-sun me-1"></i> Weather Precaution:</strong> ${Utils.escapeHtml(getLocalizedText(plan.weatherAdvice))}
+        </div>
+        <div class="p-2 bg-white border rounded mb-2 small">
+          <strong class="text-success"><i class="bi bi-clock-history me-1"></i>Selected Growth-Stage Watering Guidance:</strong>
+          <div class="text-dark mt-1">${Utils.escapeHtml(getLocalizedText(plan.stageGuidance))}</div>
+        </div>
+        <div class="row g-2 small">
+          <div class="col-12 col-md-6">
+            <div class="p-2 bg-success-subtle border border-success-subtle rounded h-100">
+              <strong class="text-success"><i class="bi bi-droplet me-1"></i>Water Conservation Practice:</strong>
+              <div class="text-dark mt-1">${Utils.escapeHtml(getLocalizedText(s.conservationPractices))}</div>
+            </div>
+          </div>
+          <div class="col-12 col-md-6">
+            <div class="p-2 bg-warning-subtle border border-warning-subtle rounded h-100">
+              <strong class="text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1"></i>Avoid Over-Irrigation Risk:</strong>
+              <div class="text-dark mt-1">${Utils.escapeHtml(getLocalizedText(s.overIrrigationWarning))}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   /**

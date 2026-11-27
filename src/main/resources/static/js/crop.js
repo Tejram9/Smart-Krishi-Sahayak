@@ -626,7 +626,21 @@ const CropApp = (() => {
       }
     } catch (error) {
       console.error('Error loading crops:', error);
-      showError(error.message || 'Unable to connect to the server.');
+      const isUnauthorized = error.status === 401 || (error.message && (error.message.includes('401') || error.message.toLowerCase().includes('unauthorized') || error.message.toLowerCase().includes('authentication')));
+      if (isUnauthorized) {
+        elements.loading.style.display = 'none';
+        elements.empty.style.display = 'none';
+        elements.grid.style.display = 'none';
+        elements.error.style.display = 'block';
+        const titleEl = elements.error.querySelector('h4');
+        const msgEl = document.getElementById('errorMessageText');
+        if (titleEl) titleEl.textContent = 'Sign In Required for Full Crop Knowledge Catalog';
+        if (msgEl) {
+          msgEl.innerHTML = 'To browse the verified database catalog, please <a href="/login.html" class="fw-bold text-success">Login as a Farmer</a> — or click <strong>Smart Crop Recommendation</strong> above, which is available without signing in.';
+        }
+      } else {
+        showError(error.message || 'Unable to connect to the server.');
+      }
     }
   }
 
@@ -865,6 +879,11 @@ const CropApp = (() => {
       });
     }
 
+    const prefillWeatherBtn = document.getElementById('btnPrefillDistrictWeather');
+    if (prefillWeatherBtn) {
+      prefillWeatherBtn.addEventListener('click', prefillDistrictWeatherForRec);
+    }
+
     if (window.location.hash === '#recommend' || window.location.hash === '#recommendation') {
       switchMode('recommend');
     }
@@ -918,6 +937,53 @@ const CropApp = (() => {
     }
   }
 
+  async function prefillDistrictWeatherForRec() {
+    const districtInput = document.getElementById('standaloneRecDistrict');
+    const district = districtInput && districtInput.value.trim() ? districtInput.value.trim() : 'Pune';
+    if (districtInput && !districtInput.value.trim()) {
+      districtInput.value = district;
+    }
+    const btn = document.getElementById('btnPrefillDistrictWeather');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Fetching Weather...';
+    }
+    try {
+      const lang = (typeof I18n !== 'undefined' && I18n.getCurrentLang ? I18n.getCurrentLang() : (currentLanguage || 'EN')).toUpperCase();
+      const res = await Api.get(`/api/v1/advisory/weather?district=${encodeURIComponent(district)}&language=${lang}`);
+      const metaBanner = document.getElementById('standaloneRecMetaBanner');
+      if (res && res.success && res.data && res.data.weatherAvailable !== false) {
+        const w = res.data;
+        const tempEl = document.getElementById('standaloneRecTemp');
+        const humEl = document.getElementById('standaloneRecHumidity');
+        if (tempEl && w.tempCelsius != null) tempEl.value = w.tempCelsius.toFixed(1);
+        if (humEl && w.humidityPercent != null) humEl.value = Math.round(w.humidityPercent);
+        if (metaBanner) {
+          metaBanner.classList.remove('d-none', 'alert-warning');
+          metaBanner.classList.add('alert-info');
+          metaBanner.innerHTML = `<i class="bi bi-cloud-check me-1"></i> Auto-filled current climate for <strong>${Utils.escapeHtml(w.location)}</strong>: ${w.tempCelsius?.toFixed(1) ?? '--'}°C, ${w.humidityPercent ?? '--'}% humidity (${Utils.escapeHtml(w.weatherCondition || '')}).`;
+        }
+      } else if (metaBanner) {
+        metaBanner.classList.remove('d-none', 'alert-info');
+        metaBanner.classList.add('alert-warning');
+        metaBanner.textContent = (res?.data?.unavailableReason) || 'Live district weather unavailable right now. You can still enter climate values manually or leave them blank.';
+      }
+    } catch (e) {
+      const metaBanner = document.getElementById('standaloneRecMetaBanner');
+      if (metaBanner) {
+        metaBanner.classList.remove('d-none');
+        metaBanner.classList.add('alert-warning');
+        metaBanner.textContent = 'Could not reach weather API. You can enter temperature/humidity manually or submit without them.';
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+      }
+    }
+  }
+
   async function runStandaloneRecommendation() {
     hasRunStandaloneRec = true;
     const season = document.getElementById('standaloneRecSeason')?.value || 'Kharif';
@@ -925,9 +991,15 @@ const CropApp = (() => {
     const waterAvailability = document.getElementById('standaloneRecWater')?.value || 'Medium';
     const district = document.getElementById('standaloneRecDistrict')?.value.trim() || 'Maharashtra';
 
+    const optNum = (id) => {
+      const raw = document.getElementById(id)?.value;
+      return raw !== undefined && raw !== '' && !Number.isNaN(Number(raw)) ? Number(raw) : null;
+    };
+
     const loadingEl = document.getElementById('standaloneRecLoading');
     const emptyEl = document.getElementById('standaloneRecEmpty');
     const gridEl = document.getElementById('standaloneRecResultsGrid');
+    const metaBanner = document.getElementById('standaloneRecMetaBanner');
 
     if (loadingEl) loadingEl.style.display = 'block';
     if (emptyEl) emptyEl.style.display = 'none';
@@ -937,13 +1009,24 @@ const CropApp = (() => {
     }
 
     try {
-      const activeLang = (currentLanguage || localStorage.getItem('sks_language') || localStorage.getItem('preferred_language') || 'EN').toUpperCase();
+      const activeLang = (typeof I18n !== 'undefined' && I18n.getCurrentLang
+        ? I18n.getCurrentLang()
+        : (currentLanguage || localStorage.getItem('sks_preferred_language') || 'EN')).toUpperCase();
+      currentLanguage = activeLang;
+
       const payload = {
         season,
         soilType,
         waterAvailability,
         district,
-        language: activeLang
+        language: activeLang,
+        temperatureCelsius: optNum('standaloneRecTemp'),
+        humidityPercent: optNum('standaloneRecHumidity'),
+        rainfallMm: optNum('standaloneRecRainfall'),
+        soilPh: optNum('standaloneRecPh'),
+        nitrogenKgHa: optNum('standaloneRecN'),
+        phosphorusKgHa: optNum('standaloneRecP'),
+        potassiumKgHa: optNum('standaloneRecK')
       };
 
       const res = await Api.post('/api/v1/advisory/recommend-crops', payload);
@@ -953,10 +1036,18 @@ const CropApp = (() => {
         const crops = res.data;
         if (!crops || crops.length === 0) {
           if (emptyEl) emptyEl.style.display = 'block';
+          if (metaBanner) metaBanner.classList.add('d-none');
           return;
         }
 
+        if (metaBanner && crops[0]) {
+          metaBanner.classList.remove('d-none', 'alert-warning');
+          metaBanner.classList.add('alert-light');
+          metaBanner.innerHTML = `<strong><i class="bi bi-diagram-3 text-success me-1"></i> ${Utils.escapeHtml(crops[0].recommendationMethod || 'Rule-Based Agronomic Engine')}:</strong> ${Utils.escapeHtml(crops[0].limitationsNote || '')}`;
+        }
+
         if (gridEl) {
+          const isAuthed = (typeof Auth !== 'undefined' && Auth.isAuthenticated && Auth.isAuthenticated());
           gridEl.innerHTML = crops.map(c => `
             <div class="col-12 col-md-6 col-lg-4">
               <div class="rec-result-card">
@@ -969,8 +1060,12 @@ const CropApp = (() => {
                     <i class="bi bi-patch-check-fill me-1"></i> ${c.matchPercentage}%
                   </span>
                 </div>
-                <p class="text-dark small flex-grow-1 mb-3">${Utils.escapeHtml(c.recommendationReason)}</p>
-                <div class="bg-light p-2 rounded mb-3 small text-muted">
+                <p class="text-dark small mb-2">${Utils.escapeHtml(c.recommendationReason)}</p>
+                ${c.soilClimateCompatibility ? `<div class="small text-secondary mb-1"><strong>Soil &amp; Climate:</strong> ${Utils.escapeHtml(c.soilClimateCompatibility)}</div>` : ''}
+                ${c.suitablePlantingWindow ? `<div class="small text-secondary mb-1"><strong>Planting Window:</strong> ${Utils.escapeHtml(c.suitablePlantingWindow)}</div>` : ''}
+                ${c.cultivationConsiderations ? `<div class="small text-secondary mb-1"><strong>Considerations:</strong> ${Utils.escapeHtml(c.cultivationConsiderations)}</div>` : ''}
+                ${c.basicCropCareGuidance ? `<div class="small text-secondary mb-2"><strong>Basic Crop Care:</strong> ${Utils.escapeHtml(c.basicCropCareGuidance)}</div>` : ''}
+                <div class="bg-light p-2 rounded mb-3 small text-muted mt-auto">
                   <div class="d-flex justify-content-between mb-1">
                     <span><strong>Category:</strong> ${Utils.escapeHtml(c.category)}</span>
                     <span><strong>Season:</strong> ${Utils.escapeHtml(c.suitableSeason)}</span>
@@ -978,9 +1073,14 @@ const CropApp = (() => {
                   <div class="text-truncate"><strong>Soil:</strong> ${Utils.escapeHtml(c.soilRequirements || '-')}</div>
                   <div><strong>Water:</strong> ${Utils.escapeHtml(c.waterRequirement || '-')}</div>
                 </div>
-                <button type="button" class="btn btn-view-crop" onclick="CropApp.openCropModal(${c.cropId})">
-                  <i class="bi bi-book-half"></i> Full Cultivation Details
-                </button>
+                <div class="d-flex gap-2">
+                  ${isAuthed
+                    ? `<button type="button" class="btn btn-view-crop flex-grow-1" onclick="CropApp.openCropModal(${c.cropId})"><i class="bi bi-book-half"></i> Crop Guide</button>`
+                    : `<a href="/equipment-irrigation.html" class="btn btn-view-crop flex-grow-1 text-decoration-none"><i class="bi bi-droplet-half"></i> Irrigation Plan</a>`}
+                  <a href="/crop-disease-advisory.html" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center" title="Disease Advisory">
+                    <i class="bi bi-shield-shaded"></i>
+                  </a>
+                </div>
               </div>
             </div>
           `).join('');

@@ -68,7 +68,10 @@ class DiseaseDetectionServiceTest {
         assertNotNull(response.getId());
         assertEquals("Tomato", response.getCropName());
         assertTrue(response.getDiseaseName().contains("Tomato"));
-        assertTrue(response.getConfidence() >= 80.0);
+        assertNull(response.getConfidence());
+        assertFalse(response.isTrainedModelActive());
+        assertTrue(response.isDemonstrationMode());
+        assertEquals("tomato-early-blight", response.getAdvisoryEntryId());
         assertNotNull(response.getSeverity());
         assertNotNull(response.getSymptoms());
         assertNotNull(response.getOrganicRemedies());

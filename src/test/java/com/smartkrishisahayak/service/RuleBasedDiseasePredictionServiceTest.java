@@ -18,60 +18,67 @@ class RuleBasedDiseasePredictionServiceTest {
     }
 
     @Test
-    @DisplayName("Provider metadata indicates rule-based diagnostic engine")
+    @DisplayName("Provider metadata indicates demonstration & symptom-guided advisory mode")
     void testProviderMetadata() {
         assertNotNull(predictionService.getProviderName());
-        assertTrue(predictionService.getProviderName().contains("Rule-Based"));
+        assertTrue(predictionService.getProviderName().contains("Demonstration"));
         assertFalse(predictionService.isTrainedModelActive());
     }
 
     @Test
-    @DisplayName("Predicts Tomato Late Blight when symptoms indicate water-soaked lesions")
+    @DisplayName("Predicts Tomato Late Blight in demonstration mode with null confidence and CIBRC caution")
     void testTomatoLateBlightPrediction() {
         DiseasePredictionResult result = predictionService.predictDisease(
                 "Tomato", "leaf_late_blight.jpg", "water-soaked black spots", new byte[]{1, 2, 3});
 
         assertNotNull(result);
-        assertEquals("Tomato Late Blight", result.getDiseaseName());
+        assertTrue(result.getDiseaseName().contains("Tomato Late Blight"));
         assertEquals("HIGH", result.getSeverity());
         assertTrue(result.getPathogen().contains("Phytophthora"));
-        assertTrue(result.getConfidence() >= 90.0);
-        assertTrue(result.getOrganicRemedies().contains("Bordeaux"));
-        assertTrue(result.getChemicalRemedies().contains("Metalaxyl"));
+        assertNull(result.getConfidence());
+        assertFalse(result.isTrainedModelActive());
+        assertTrue(result.isDemonstrationMode());
+        assertEquals("tomato-early-blight", result.getAdvisoryEntryId());
+        assertTrue(result.getOrganicRemedies().contains("Bacillus") || result.getOrganicRemedies().contains("Remove"));
+        assertTrue(result.getChemicalRemedies().contains("CIBRC"));
     }
 
     @Test
-    @DisplayName("Predicts Cotton Leaf Curl Virus")
+    @DisplayName("Predicts Cotton Leaf Curl Virus with advisory link")
     void testCottonLeafCurlPrediction() {
         DiseasePredictionResult result = predictionService.predictDisease(
                 "Cotton", "cotton_curl.png", "upward leaf curl and whitefly", new byte[]{1, 2, 3});
 
         assertNotNull(result);
-        assertEquals("Cotton Leaf Curl Disease (CLCuD)", result.getDiseaseName());
+        assertTrue(result.getDiseaseName().contains("Cotton Leaf Curl Disease (CLCuD)"));
         assertEquals("HIGH", result.getSeverity());
-        assertTrue(result.getOrganicRemedies().contains("Neem"));
+        assertNull(result.getConfidence());
+        assertEquals("cotton-leaf-curl", result.getAdvisoryEntryId());
+        assertTrue(result.getOrganicRemedies().contains("neem") || result.getOrganicRemedies().contains("sticky traps"));
     }
 
     @Test
-    @DisplayName("Predicts Rice Blast Disease")
+    @DisplayName("Predicts Rice Blast Disease without fabricated chemical dosage")
     void testRiceBlastPrediction() {
         DiseasePredictionResult result = predictionService.predictDisease(
                 "Rice", "rice_sample.jpg", "spindle lesions on leaves", new byte[]{1, 2, 3});
 
         assertNotNull(result);
-        assertEquals("Rice Blast Disease", result.getDiseaseName());
-        assertTrue(result.getChemicalRemedies().contains("Tricyclazole"));
+        assertTrue(result.getDiseaseName().contains("Rice Blast Disease"));
+        assertNull(result.getConfidence());
+        assertTrue(result.getChemicalRemedies().contains("CIBRC"));
     }
 
     @Test
-    @DisplayName("Predicts Wheat Yellow Rust")
+    @DisplayName("Predicts Wheat Yellow Rust with advisory link")
     void testWheatYellowRustPrediction() {
         DiseasePredictionResult result = predictionService.predictDisease(
                 "Wheat", "wheat.jpg", "", new byte[]{1, 2, 3});
 
         assertNotNull(result);
-        assertEquals("Wheat Yellow / Stripe Rust", result.getDiseaseName());
-        assertTrue(result.getChemicalRemedies().contains("Propiconazole"));
+        assertTrue(result.getDiseaseName().contains("Wheat Yellow / Stripe Rust"));
+        assertEquals("wheat-stripe-rust", result.getAdvisoryEntryId());
+        assertTrue(result.getChemicalRemedies().contains("CIBRC"));
     }
 
     @Test
@@ -81,7 +88,7 @@ class RuleBasedDiseasePredictionServiceTest {
                 "Potato", "potato_leaf.jpg", "target concentric spots", new byte[]{1, 2, 3});
 
         assertNotNull(result);
-        assertEquals("Potato Early Blight", result.getDiseaseName());
+        assertTrue(result.getDiseaseName().contains("Potato Early Blight"));
         assertTrue(result.getOrganicRemedies().contains("Trichoderma"));
     }
 
@@ -92,7 +99,7 @@ class RuleBasedDiseasePredictionServiceTest {
                 "Grapes", "grape_leaf.png", "yellow oily spots with downy growth", new byte[]{1, 2, 3});
 
         assertNotNull(result);
-        assertEquals("Grape Downy Mildew", result.getDiseaseName());
+        assertTrue(result.getDiseaseName().contains("Grape Downy Mildew"));
         assertTrue(result.getPathogen().contains("Plasmopara"));
     }
 
@@ -103,8 +110,9 @@ class RuleBasedDiseasePredictionServiceTest {
                 "Sugarcane", "sugarcane.jpg", "reddening stalk", new byte[]{1, 2, 3});
 
         assertNotNull(result);
-        assertEquals("Sugarcane Red Rot", result.getDiseaseName());
-        assertTrue(result.getSymptoms().contains("alcoholic odor"));
+        assertTrue(result.getDiseaseName().contains("Sugarcane Red Rot"));
+        assertEquals("sugarcane-red-rot", result.getAdvisoryEntryId());
+        assertTrue(result.getSymptoms().contains("internal reddening"));
     }
 
     @Test
@@ -114,7 +122,9 @@ class RuleBasedDiseasePredictionServiceTest {
                 "Papaya", "plant.jpg", "", new byte[]{1, 2, 3});
 
         assertNotNull(result);
-        assertEquals("Cercospora Leaf Spot / Foliar Blight", result.getDiseaseName());
+        assertTrue(result.getDiseaseName().contains("Cercospora Leaf Spot / Foliar Blight"));
+        assertNull(result.getConfidence());
+        assertTrue(result.isDemonstrationMode());
         assertNotNull(result.getOrganicRemedies());
         assertNotNull(result.getChemicalRemedies());
         assertNotNull(result.getPreventiveMeasures());

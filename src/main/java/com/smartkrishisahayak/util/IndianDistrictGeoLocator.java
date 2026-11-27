@@ -61,6 +61,13 @@ public final class IndianDistrictGeoLocator {
         addCoord("akola", 20.7002, 77.0082, "Akola", "Maharashtra");
         addCoord("yavatmal", 20.3888, 78.1204, "Yavatmal", "Maharashtra");
         addCoord("buldhana", 20.5312, 76.1848, "Buldhana", "Maharashtra");
+        addCoord("buldana", 20.5312, 76.1848, "Buldana", "Maharashtra");
+        addCoord("shegaon", 20.7931, 76.6986, "Shegaon (Buldana)", "Maharashtra");
+        addCoord("khamgaon", 20.7096, 76.5646, "Khamgaon (Buldana)", "Maharashtra");
+        addCoord("malkapur", 20.8870, 76.2010, "Malkapur (Buldana)", "Maharashtra");
+        addCoord("baramati", 18.1517, 74.5768, "Baramati (Pune)", "Maharashtra");
+        addCoord("pandharpur", 17.6795, 75.3303, "Pandharpur (Solapur)", "Maharashtra");
+        addCoord("karad", 17.2894, 74.1818, "Karad (Satara)", "Maharashtra");
         addCoord("washim", 20.1114, 77.1340, "Washim", "Maharashtra");
         addCoord("wardha", 20.7453, 78.6022, "Wardha", "Maharashtra");
         addCoord("chandrapur", 19.9615, 79.2961, "Chandrapur", "Maharashtra");
@@ -106,16 +113,21 @@ public final class IndianDistrictGeoLocator {
     private IndianDistrictGeoLocator() {}
 
     /**
-     * Resolve district or state string to GPS coordinates.
+     * Resolve district or state string to GPS coordinates, returning null if a specific district was requested
+     * that is not present in the local lookup table.
      */
-    public static Coordinates resolveCoordinates(String districtOrLocation, String state) {
+    public static Coordinates resolveKnownCoordinates(String districtOrLocation, String state) {
         if (districtOrLocation != null && !districtOrLocation.trim().isEmpty()) {
             String clean = districtOrLocation.toLowerCase().trim();
+            if ("maharashtra".equals(clean)) {
+                return DISTRICT_COORDINATES.get("pune");
+            }
             for (Map.Entry<String, Coordinates> entry : DISTRICT_COORDINATES.entrySet()) {
                 if (clean.contains(entry.getKey()) || entry.getKey().contains(clean)) {
                     return entry.getValue();
                 }
             }
+            return null;
         }
 
         if (state != null && !state.trim().isEmpty()) {
@@ -125,9 +137,17 @@ public final class IndianDistrictGeoLocator {
                     return entry.getValue();
                 }
             }
+            return null;
         }
 
-        // Default to Central Maharashtra (Pune)
         return DISTRICT_COORDINATES.get("pune");
+    }
+
+    /**
+     * Resolve district or state string to GPS coordinates.
+     */
+    public static Coordinates resolveCoordinates(String districtOrLocation, String state) {
+        Coordinates known = resolveKnownCoordinates(districtOrLocation, state);
+        return known != null ? known : DISTRICT_COORDINATES.get("pune");
     }
 }

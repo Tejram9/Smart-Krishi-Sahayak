@@ -37,7 +37,7 @@ public class DiseaseDetection {
     @Column(name = "pathogen", length = 150)
     private String pathogen;
 
-    @Column(name = "confidence", nullable = false)
+    @Column(name = "confidence")
     private Double confidence;
 
     @Column(name = "severity", nullable = false, length = 50)
@@ -58,6 +58,15 @@ public class DiseaseDetection {
     @Column(name = "prediction_provider", length = 150)
     private String predictionProvider;
 
+    @Column(name = "advisory_entry_id", length = 100)
+    private String advisoryEntryId;
+
+    @Column(name = "image_analysis_summary", columnDefinition = "TEXT")
+    private String imageAnalysisSummary;
+
+    @Column(name = "trained_model_active")
+    private Boolean trainedModelActive = false;
+
     @CreationTimestamp
     @Column(name = "detected_at", nullable = false, updatable = false)
     private LocalDateTime detectedAt;
@@ -70,7 +79,7 @@ public class DiseaseDetection {
                             String symptoms, String organicRemedies, String chemicalRemedies,
                             String preventiveMeasures) {
         this(user, cropName, imageFileName, imageFileName, imagePath, diseaseName, pathogen, confidence,
-                severity, symptoms, organicRemedies, chemicalRemedies, preventiveMeasures, "Rule-Based Provider");
+                severity, symptoms, organicRemedies, chemicalRemedies, preventiveMeasures, "Demonstration Mode Provider");
     }
 
     public DiseaseDetection(User user, String cropName, String imageFileName, String originalFileName,
@@ -91,9 +100,9 @@ public class DiseaseDetection {
         this.chemicalRemedies = chemicalRemedies;
         this.preventiveMeasures = preventiveMeasures;
         this.predictionProvider = predictionProvider;
+        this.trainedModelActive = confidence != null;
     }
 
-    // Getters and Setters
     public Long getId() {
         return id;
     }
@@ -212,6 +221,30 @@ public class DiseaseDetection {
 
     public void setPredictionProvider(String predictionProvider) {
         this.predictionProvider = predictionProvider;
+    }
+
+    public String getAdvisoryEntryId() {
+        return advisoryEntryId;
+    }
+
+    public void setAdvisoryEntryId(String advisoryEntryId) {
+        this.advisoryEntryId = advisoryEntryId;
+    }
+
+    public String getImageAnalysisSummary() {
+        return imageAnalysisSummary;
+    }
+
+    public void setImageAnalysisSummary(String imageAnalysisSummary) {
+        this.imageAnalysisSummary = imageAnalysisSummary;
+    }
+
+    public Boolean getTrainedModelActive() {
+        return trainedModelActive;
+    }
+
+    public void setTrainedModelActive(Boolean trainedModelActive) {
+        this.trainedModelActive = trainedModelActive;
     }
 
     public LocalDateTime getDetectedAt() {

@@ -24,15 +24,40 @@ document.addEventListener('DOMContentLoaded', async () => {
   const profileContent = document.getElementById('profileContent');
   const logoutBtn = document.getElementById('logoutBtn');
 
+  function resolveCurrentLang() {
+    if (typeof I18n !== 'undefined' && I18n.getCurrentLang) {
+      return (I18n.getCurrentLang() || 'EN').toUpperCase();
+    }
+    return (localStorage.getItem('sks_preferred_language') || localStorage.getItem('sks_lang') || 'EN').toUpperCase();
+  }
+
   let currentFarmerDistrict = 'Maharashtra';
-  let currentFarmerLanguage = localStorage.getItem('sks_lang') || 'EN';
+  let profileDistrict = 'Maharashtra';
+  let currentFarmerLanguage = resolveCurrentLang();
 
   if (logoutBtn) {
     logoutBtn.addEventListener('click', () => Auth.logout());
   }
 
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.classList.contains('lang-select')) {
+      currentFarmerLanguage = (e.target.value || 'EN').toUpperCase();
+      loadWeatherAdvisory();
+    }
+  });
+
   // Load Farmer Profile
   await loadFarmerProfile();
+
+  // Setup District Selector for Weather
+  const weatherDistrictSelect = document.getElementById('weatherDistrictSelect');
+  if (weatherDistrictSelect) {
+    weatherDistrictSelect.addEventListener('change', () => {
+      const val = weatherDistrictSelect.value;
+      currentFarmerDistrict = (val === 'PROFILE') ? (profileDistrict || 'Pune') : val;
+      loadWeatherAdvisory();
+    });
+  }
 
   // Load Live Weather Banner
   await loadWeatherAdvisory();
@@ -50,8 +75,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       const response = await Api.get('/api/v1/farmer/profile');
       if (response && response.success && response.data) {
         const farmer = response.data;
-        if (farmer.district) currentFarmerDistrict = farmer.district;
-        if (farmer.preferredLanguage) currentFarmerLanguage = farmer.preferredLanguage;
+        if (farmer.district) {
+          currentFarmerDistrict = farmer.district;
+          profileDistrict = farmer.district;
+        }
+        if (farmer.preferredLanguage && !localStorage.getItem('sks_preferred_language')) {
+          currentFarmerLanguage = farmer.preferredLanguage;
+        }
         renderFarmerProfile(farmer);
       } else {
         showProfileError('Failed to fetch farmer profile.');
@@ -97,45 +127,84 @@ document.addEventListener('DOMContentLoaded', async () => {
   // -------------------------------------------------------------
   // 2. Weather Advisory Loader
   // -------------------------------------------------------------
+  function operationBadgeClass(status) {
+    if (status === 'STOP' || status === 'WARNING' || status === 'AVOID') return 'bg-danger text-white';
+    if (status === 'CAUTION') return 'bg-warning text-dark';
+    return 'bg-light text-success';
+  }
+
   async function loadWeatherAdvisory() {
+    const banner = document.getElementById('weatherBannerCard');
+    const locEl = document.getElementById('weatherLocation');
+    const seasonEl = document.getElementById('weatherSeasonBadge');
+    const tempEl = document.getElementById('weatherTempBadge');
+    const condEl = document.getElementById('weatherCondition');
+    const advEl = document.getElementById('weatherGeneralAdvisory');
+    const humEl = document.getElementById('weatherHumidity');
+    const rainEl = document.getElementById('weatherRainfall');
+    const windEl = document.getElementById('weatherWindSpeed');
+    const feelsEl = document.getElementById('weatherFeelsLike');
+    const iconEl = document.getElementById('weatherMainIcon');
+    const provEl = document.getElementById('weatherProviderBadge');
+    const opsStrip = document.getElementById('weatherOperationsStrip');
+    const forecastStrip = document.getElementById('weatherForecastStrip');
+
     try {
       const res = await Api.get(`/api/v1/advisory/weather?district=${encodeURIComponent(currentFarmerDistrict)}&language=${currentFarmerLanguage}`);
-      if (res && res.success && res.data) {
+      if (res && res.success && res.data && banner) {
         const w = res.data;
-        const banner = document.getElementById('weatherBannerCard');
-        if (banner) {
-          banner.style.display = 'block';
-          const locEl = document.getElementById('weatherLocation');
-          const seasonEl = document.getElementById('weatherSeasonBadge');
-          const tempEl = document.getElementById('weatherTempBadge');
-          const condEl = document.getElementById('weatherCondition');
-          const advEl = document.getElementById('weatherGeneralAdvisory');
-          const humEl = document.getElementById('weatherHumidity');
-          const rainEl = document.getElementById('weatherRainfall');
-          const windEl = document.getElementById('weatherWindSpeed');
-          const feelsEl = document.getElementById('weatherFeelsLike');
-          const iconEl = document.getElementById('weatherMainIcon');
-          const provEl = document.getElementById('weatherProviderBadge');
+        banner.style.display = 'block';
+        const available = w.weatherAvailable !== false;
 
-          if (locEl) locEl.textContent = w.location || 'Maharashtra';
-          if (seasonEl) seasonEl.textContent = w.currentSeason || 'Current Season';
-          if (tempEl) tempEl.textContent = w.temperature || (w.tempCelsius ? `${w.tempCelsius.toFixed(1)}°C` : '--°C');
-          if (condEl) condEl.textContent = w.weatherCondition || 'Normal Conditions';
-          if (advEl) advEl.textContent = w.generalAdvisory || '';
-          if (humEl) humEl.textContent = w.humidity || (w.humidityPercent ? `${w.humidityPercent}%` : '--%');
-          if (rainEl) rainEl.textContent = w.rainfallForecast || (w.precipitationMm !== undefined ? `${w.precipitationMm.toFixed(1)} mm` : '-- mm');
-          if (windEl) windEl.textContent = w.windSpeed || (w.windSpeedKmh ? `${w.windSpeedKmh.toFixed(1)} km/h` : '-- km/h');
-          if (feelsEl) feelsEl.textContent = w.feelsLikeCelsius !== undefined ? `${w.feelsLikeCelsius.toFixed(1)}°C` : (w.temperature || '--°C');
-          if (iconEl && w.weatherIcon) {
-            iconEl.className = `bi ${sanitizeWeatherIcon(w.weatherIcon)} me-2`;
-          }
-          if (provEl && w.provider) {
-            provEl.innerHTML = `<i class="bi bi-broadcast me-1"></i> ${Utils.escapeHtml(w.provider)}`;
-          }
+        if (locEl) locEl.textContent = w.location || 'Maharashtra';
+        if (seasonEl) seasonEl.textContent = w.currentSeason || 'Current Season';
+        if (tempEl) tempEl.textContent = available ? (w.temperature || (w.tempCelsius != null ? `${w.tempCelsius.toFixed(1)}°C` : '--°C')) : '--°C';
+        if (condEl) condEl.textContent = available ? (w.weatherCondition || 'Normal Conditions') : 'Live Weather Unavailable';
+        if (advEl) advEl.textContent = w.generalAdvisory || w.unavailableReason || '';
+        if (humEl) humEl.textContent = available ? (w.humidity || (w.humidityPercent != null ? `${w.humidityPercent}%` : '--%')) : '--%';
+        if (rainEl) rainEl.textContent = available ? (w.rainfallForecast || (w.precipitationMm != null ? `${w.precipitationMm.toFixed(1)} mm` : '-- mm')) : '-- mm';
+        if (windEl) windEl.textContent = available ? (w.windSpeed || (w.windSpeedKmh != null ? `${w.windSpeedKmh.toFixed(1)} km/h` : '-- km/h')) : '-- km/h';
+        if (feelsEl) feelsEl.textContent = available && w.feelsLikeCelsius != null ? `${w.feelsLikeCelsius.toFixed(1)}°C` : (available ? (w.temperature || '--°C') : '--°C');
+        if (iconEl && w.weatherIcon) {
+          iconEl.className = `bi ${sanitizeWeatherIcon(w.weatherIcon)} me-2`;
+        }
+        if (provEl) {
+          provEl.innerHTML = available
+            ? `<i class="bi bi-broadcast me-1"></i> ${Utils.escapeHtml(w.provider || 'Live Weather')}`
+            : `<i class="bi bi-exclamation-triangle me-1"></i> ${Utils.escapeHtml(w.provider || 'Weather Service Offline')}`;
+        }
+
+        if (opsStrip) {
+          const ops = Array.isArray(w.operationAdvisories) ? w.operationAdvisories : [];
+          opsStrip.innerHTML = ops.map(op => `
+            <span class="badge ${operationBadgeClass(op.status)} px-2 py-1" title="${Utils.escapeHtml(op.summary || '')}">
+              ${Utils.escapeHtml(op.operationLabel || op.operation)}: ${Utils.escapeHtml(op.status)}
+            </span>`).join('');
+        }
+
+        if (forecastStrip) {
+          const days = Array.isArray(w.dailyForecast) ? w.dailyForecast : [];
+          forecastStrip.innerHTML = available && days.length > 0
+            ? days.slice(0, 5).map(day => `
+                <div class="col-6 col-md">
+                  <div class="bg-white bg-opacity-25 rounded p-2 text-white text-center small">
+                    <div class="fw-bold">${Utils.escapeHtml(day.date || '')}</div>
+                    <div><i class="bi ${sanitizeWeatherIcon(day.weatherIcon)} me-1"></i>${Utils.escapeHtml(day.conditionText || '')}</div>
+                    <div>${day.minTemp != null ? Math.round(day.minTemp) : '--'}° / ${day.maxTemp != null ? Math.round(day.maxTemp) : '--'}°C</div>
+                    <div class="opacity-75"><i class="bi bi-droplet me-1"></i>${day.precipitationSum != null ? day.precipitationSum.toFixed(1) : '0.0'} mm</div>
+                  </div>
+                </div>`).join('')
+            : '';
         }
       }
     } catch (err) {
       console.warn('Weather advisory warning:', err);
+      if (banner) {
+        banner.style.display = 'block';
+        if (tempEl) tempEl.textContent = '--°C';
+        if (condEl) condEl.textContent = 'Weather Service Unavailable';
+        if (advEl) advEl.textContent = 'Unable to retrieve live meteorological data right now. Please inspect local wind and sky conditions before spraying or irrigating.';
+      }
     }
   }
 
@@ -184,13 +253,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (container) container.innerHTML = '';
 
     try {
-      const activeLang = currentFarmerLanguage || (localStorage.getItem('sks_language') || localStorage.getItem('preferred_language') || 'EN').toUpperCase();
+      const activeLang = currentFarmerLanguage || resolveCurrentLang();
+      const numVal = (id) => {
+        const raw = document.getElementById(id)?.value;
+        return raw !== undefined && raw !== '' && !Number.isNaN(Number(raw)) ? Number(raw) : null;
+      };
       const payload = {
         season,
         soilType,
         waterAvailability,
         district: currentFarmerDistrict || 'Maharashtra',
-        language: activeLang
+        language: activeLang,
+        temperatureCelsius: numVal('recTemp'),
+        humidityPercent: numVal('recHumidity'),
+        rainfallMm: numVal('recRainfall'),
+        soilPh: numVal('recPh')
       };
       const res = await Api.post('/api/v1/advisory/recommend-crops', payload);
       if (loadingEl) loadingEl.style.display = 'none';
@@ -206,7 +283,14 @@ document.addEventListener('DOMContentLoaded', async () => {
           return;
         }
 
-        container.innerHTML = crops.map(c => `
+        const first = crops[0];
+        const methodHeader = `
+          <div class="alert alert-light border small mb-3">
+            <strong><i class="bi bi-diagram-3 text-success me-1"></i> ${Utils.escapeHtml(first.recommendationMethod || 'Rule-Based Agronomic Suitability Engine')}:</strong>
+            ${Utils.escapeHtml(first.limitationsNote || '')}
+          </div>`;
+
+        container.innerHTML = methodHeader + crops.map(c => `
           <div class="rec-card p-3 mb-3 border rounded shadow-sm bg-white">
             <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
               <h5 class="fw-bold text-success mb-0">
@@ -214,18 +298,23 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <span class="fs-6 fw-normal text-muted">(${Utils.escapeHtml(c.nameMr || '')} / ${Utils.escapeHtml(c.nameHi || '')})</span>
               </h5>
               <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 fs-6 fw-bold">
-                <i class="bi bi-patch-check-fill me-1"></i> ${c.matchPercentage}% Match
+                <i class="bi bi-patch-check-fill me-1"></i> ${c.matchPercentage}% Suitability
               </span>
             </div>
-            <p class="mb-2 text-dark fs-6">${Utils.escapeHtml(c.recommendationReason)}</p>
-            <div class="d-flex flex-wrap gap-2 small text-muted pt-2 border-top">
-              <span><strong>Category:</strong> ${Utils.escapeHtml(c.category)}</span>
-              <span>•</span>
-              <span><strong>Water:</strong> ${Utils.escapeHtml(c.waterRequirement || 'Medium')}</span>
-              <span>•</span>
-              <span><strong>Soil:</strong> ${Utils.escapeHtml(c.soilRequirements || '-')}</span>
-              <span>•</span>
-              <span><strong>Season:</strong> ${Utils.escapeHtml(c.suitableSeason || '-')}</span>
+            <p class="mb-2 text-dark small">${Utils.escapeHtml(c.recommendationReason)}</p>
+            ${c.soilClimateCompatibility ? `<div class="small text-secondary mb-1"><strong>Soil &amp; Climate Fit:</strong> ${Utils.escapeHtml(c.soilClimateCompatibility)}</div>` : ''}
+            ${c.suitablePlantingWindow ? `<div class="small text-secondary mb-1"><strong>Planting Window:</strong> ${Utils.escapeHtml(c.suitablePlantingWindow)}</div>` : ''}
+            ${c.cultivationConsiderations ? `<div class="small text-secondary mb-1"><strong>Key Considerations:</strong> ${Utils.escapeHtml(c.cultivationConsiderations)}</div>` : ''}
+            ${c.basicCropCareGuidance ? `<div class="small text-secondary mb-2"><strong>Basic Crop Care:</strong> ${Utils.escapeHtml(c.basicCropCareGuidance)}</div>` : ''}
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small text-muted pt-2 border-top">
+              <div>
+                <span><strong>Category:</strong> ${Utils.escapeHtml(c.category)}</span> •
+                <span><strong>Water:</strong> ${Utils.escapeHtml(c.waterRequirement || 'Medium')}</span> •
+                <span><strong>Season:</strong> ${Utils.escapeHtml(c.suitableSeason || '-')}</span>
+              </div>
+              <a href="/equipment-irrigation.html" class="btn btn-outline-success btn-sm">
+                <i class="bi bi-droplet me-1"></i> Irrigation Guide
+              </a>
             </div>
           </div>
         `).join('');
@@ -256,6 +345,39 @@ document.addEventListener('DOMContentLoaded', async () => {
         const res = await Api.get(`/api/v1/advisory/weather?district=${encodeURIComponent(currentFarmerDistrict)}&language=${currentFarmerLanguage}`);
         if (res && res.success && res.data) {
           const w = res.data;
+          const available = w.weatherAvailable !== false;
+          const forecastCardsHtml = available && Array.isArray(w.dailyForecast) && w.dailyForecast.length > 0
+            ? `<div class="mb-3">
+                 <h6 class="fw-bold text-dark mb-2"><i class="bi bi-calendar3 me-1 text-primary"></i> 5-Day Weather Outlook</h6>
+                 <div class="row g-2">
+                   ${w.dailyForecast.slice(0, 5).map(day => `
+                     <div class="col-6 col-md">
+                       <div class="p-2 border rounded bg-white text-center small shadow-sm">
+                         <div class="fw-bold text-dark">${Utils.escapeHtml(day.date || '')}</div>
+                         <div class="text-primary">${Utils.escapeHtml(day.conditionText || '')}</div>
+                         <div class="fw-semibold">${day.minTemp != null ? day.minTemp.toFixed(0) : '--'}° - ${day.maxTemp != null ? day.maxTemp.toFixed(0) : '--'}°C</div>
+                         <div class="text-muted">${day.precipitationSum != null ? day.precipitationSum.toFixed(1) : '0.0'} mm</div>
+                       </div>
+                     </div>`).join('')}
+                 </div>
+               </div>`
+            : '';
+
+          const operationRowsHtml = Array.isArray(w.operationAdvisories) && w.operationAdvisories.length > 0
+            ? `<div class="card border-info-subtle mb-3 shadow-sm">
+                 <div class="card-header bg-info-subtle fw-bold text-dark">
+                   <i class="bi bi-sliders me-1"></i> Field Operation Guidance (Irrigation, Sowing, Fertilizer, Spraying, Harvesting)
+                 </div>
+                 <ul class="list-group list-group-flush small">
+                   ${w.operationAdvisories.map(op => `
+                     <li class="list-group-item d-flex justify-content-between align-items-start gap-2">
+                       <div><strong>${Utils.escapeHtml(op.operationLabel || op.operation)}:</strong> ${Utils.escapeHtml(op.summary || '')}</div>
+                       <span class="badge ${operationBadgeClass(op.status)}">${Utils.escapeHtml(op.status)}</span>
+                     </li>`).join('')}
+                 </ul>
+               </div>`
+            : '';
+
           detailsEl.innerHTML = `
             <div class="card border-0 bg-light mb-4 shadow-sm">
               <div class="card-body p-3">
@@ -265,16 +387,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                       <h4 class="fw-bold text-primary mb-0">${Utils.escapeHtml(w.location)}, ${Utils.escapeHtml(w.state)}</h4>
                       <span class="badge bg-primary">${Utils.escapeHtml(w.currentSeason)}</span>
                     </div>
-                    <div class="text-secondary small mb-2"><i class="bi ${sanitizeWeatherIcon(w.weatherIcon)} me-1"></i> ${Utils.escapeHtml(w.weatherCondition)}</div>
+                    <div class="text-secondary small mb-2"><i class="bi ${sanitizeWeatherIcon(w.weatherIcon)} me-1"></i> ${Utils.escapeHtml(available ? w.weatherCondition : 'Live Weather Data Unavailable')}</div>
                     <div class="d-flex flex-wrap gap-3 small text-muted">
-                      <span><i class="bi bi-broadcast me-1"></i> ${Utils.escapeHtml(w.provider || 'Live Forecast')}</span>
+                      <span><i class="bi bi-broadcast me-1"></i> ${Utils.escapeHtml(w.provider || 'Weather Service')}</span>
                       ${w.lastUpdated ? `<span><i class="bi bi-clock me-1"></i> Updated: ${new Date(w.lastUpdated).toLocaleTimeString()}</span>` : ''}
                     </div>
                   </div>
                   <div class="col-md-5 text-md-end mt-3 mt-md-0">
-                    <div class="display-5 fw-bold text-dark">${Utils.escapeHtml(w.temperature)}</div>
+                    <div class="display-5 fw-bold text-dark">${available ? Utils.escapeHtml(w.temperature || '--°C') : '--°C'}</div>
                     <div class="small text-muted">
-                      ${w.minTempCelsius !== undefined && w.maxTempCelsius !== undefined ? `Low: ${w.minTempCelsius.toFixed(1)}°C | High: ${w.maxTempCelsius.toFixed(1)}°C` : ''}
+                      ${available && w.minTempCelsius != null && w.maxTempCelsius != null ? `Low: ${w.minTempCelsius.toFixed(1)}°C | High: ${w.maxTempCelsius.toFixed(1)}°C` : 'No fabricated live metrics shown when offline'}
                     </div>
                   </div>
                 </div>
@@ -286,37 +408,41 @@ document.addEventListener('DOMContentLoaded', async () => {
               <div class="col-6 col-md-3">
                 <div class="p-2 border rounded bg-white shadow-sm">
                   <div class="small text-muted"><i class="bi bi-droplet-half text-primary me-1"></i> Humidity</div>
-                  <div class="fw-bold fs-6 text-dark">${Utils.escapeHtml(w.humidity)}</div>
+                  <div class="fw-bold fs-6 text-dark">${available ? Utils.escapeHtml(w.humidity || '--%') : '--%'}</div>
                 </div>
               </div>
               <div class="col-6 col-md-3">
                 <div class="p-2 border rounded bg-white shadow-sm">
                   <div class="small text-muted"><i class="bi bi-cloud-rain text-info me-1"></i> Rainfall</div>
-                  <div class="fw-bold fs-6 text-dark">${Utils.escapeHtml(w.rainfallForecast)}</div>
+                  <div class="fw-bold fs-6 text-dark">${available ? Utils.escapeHtml(w.rainfallForecast || '-- mm') : '-- mm'}</div>
                 </div>
               </div>
               <div class="col-6 col-md-3">
                 <div class="p-2 border rounded bg-white shadow-sm">
                   <div class="small text-muted"><i class="bi bi-wind text-secondary me-1"></i> Wind</div>
-                  <div class="fw-bold fs-6 text-dark">${Utils.escapeHtml(w.windSpeed || '--')} ${w.windDirection ? `(${Utils.escapeHtml(w.windDirection)})` : ''}</div>
+                  <div class="fw-bold fs-6 text-dark">${available ? `${Utils.escapeHtml(w.windSpeed || '--')} ${w.windDirection ? `(${Utils.escapeHtml(w.windDirection)})` : ''}` : '-- km/h'}</div>
                 </div>
               </div>
               <div class="col-6 col-md-3">
                 <div class="p-2 border rounded bg-white shadow-sm">
                   <div class="small text-muted"><i class="bi bi-speedometer2 text-warning me-1"></i> Pressure</div>
-                  <div class="fw-bold fs-6 text-dark">${w.pressureHpa ? `${w.pressureHpa.toFixed(0)} hPa` : '1013 hPa'}</div>
+                  <div class="fw-bold fs-6 text-dark">${available && w.pressureHpa ? `${w.pressureHpa.toFixed(0)} hPa` : '-- hPa'}</div>
                 </div>
               </div>
             </div>
 
+            ${forecastCardsHtml}
+
             <div class="card border-primary-subtle mb-3 shadow-sm">
               <div class="card-header bg-primary-subtle fw-bold text-primary">
-                <i class="bi bi-info-circle me-1"></i> Seasonal Agricultural Advisory
+                <i class="bi bi-info-circle me-1"></i> Weather &amp; Farming Precaution Advisory
               </div>
               <div class="card-body">
-                <p class="mb-0 text-dark">${Utils.escapeHtml(w.generalAdvisory)}</p>
+                <p class="mb-0 text-dark">${Utils.escapeHtml(w.generalAdvisory || w.unavailableReason || '')}</p>
               </div>
             </div>
+
+            ${operationRowsHtml}
 
             <div class="row g-3">
               <div class="col-md-6">
@@ -385,8 +511,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (btnOpenDiseaseModal) {
       btnOpenDiseaseModal.addEventListener('click', () => {
         resetDiseaseScanForm();
+        fetchDiseaseStatusBanner();
         if (diseaseScanModal) diseaseScanModal.show();
       });
+    }
+
+    async function fetchDiseaseStatusBanner() {
+      const bannerEl = document.getElementById('diseaseModelBanner');
+      if (!bannerEl) return;
+      try {
+        const res = await Api.get('/api/v1/disease/status');
+        if (res && res.success && res.data) {
+          const st = res.data;
+          bannerEl.className = st.trainedModelActive
+            ? 'alert alert-success small mb-3 py-2'
+            : 'alert alert-warning small mb-3 py-2';
+          bannerEl.innerHTML = `<strong><i class="bi ${st.trainedModelActive ? 'bi-check-circle' : 'bi-info-circle'} me-1"></i>${Utils.escapeHtml(st.providerName || 'Diagnostic Engine')}:</strong> ${Utils.escapeHtml(st.note || '')}`;
+        }
+      } catch (e) {
+        bannerEl.innerHTML = 'Running Plant Disease Screening. Confidence scores appear only when a trained vision model is connected.';
+      }
     }
 
     if (btnOpenDiseaseHistory) {
@@ -431,13 +575,33 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
     }
 
+    function showDiseaseError(msg) {
+      const errBox = document.getElementById('diseaseScanError');
+      if (errBox) {
+        errBox.textContent = msg;
+        errBox.classList.remove('d-none');
+      } else {
+        alert(msg);
+      }
+    }
+
+    function clearDiseaseError() {
+      const errBox = document.getElementById('diseaseScanError');
+      if (errBox) {
+        errBox.textContent = '';
+        errBox.classList.add('d-none');
+      }
+    }
+
     function handleSelectedFile(file) {
-      if (!file.type.startsWith('image/')) {
-        alert('Please select a valid image file (JPG, PNG, WEBP).');
+      clearDiseaseError();
+      const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+      if (!file.type || !allowedTypes.includes(file.type.toLowerCase())) {
+        showDiseaseError('Unsupported image format. Please choose a JPG, JPEG, PNG, or WEBP leaf photo.');
         return;
       }
-      if (file.size > 10 * 1024 * 1024) {
-        alert('Image file size must be less than 10MB.');
+      if (file.size > 5 * 1024 * 1024) {
+        showDiseaseError('Image file size must be less than 5MB.');
         return;
       }
 
@@ -518,9 +682,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       diseaseScanResultContainer.innerHTML = `
         <div class="card border-0 shadow-sm mt-3">
-          <div class="card-header bg-danger-subtle d-flex justify-content-between align-items-center">
-            <h5 class="mb-0 text-danger fw-bold"><i class="bi bi-shield-check me-2"></i> Diagnosis Result</h5>
-            <span class="badge ${severityBadgeClass} px-3 py-2 fs-6">Severity: ${Utils.escapeHtml(d.severity)}</span>
+          <div class="card-header bg-danger-subtle d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h5 class="mb-0 text-danger fw-bold"><i class="bi bi-shield-check me-2"></i> Screening &amp; Advisory Result</h5>
+            <div class="d-flex gap-2 align-items-center">
+              <span class="badge ${d.trainedModelActive ? 'bg-success' : 'bg-warning text-dark'}">
+                ${d.trainedModelActive ? 'Trained ML Model' : 'Demonstration Mode'}
+              </span>
+              <span class="badge ${severityBadgeClass} px-3 py-2">Severity: ${Utils.escapeHtml(d.severity)}</span>
+            </div>
           </div>
           <div class="card-body">
             <div class="row align-items-center mb-4">
@@ -530,25 +699,33 @@ document.addEventListener('DOMContentLoaded', async () => {
               </div>
               <div class="col-md-8">
                 <h4 class="text-dark fw-bold mb-1">${Utils.escapeHtml(d.diseaseName)}</h4>
-                <p class="text-secondary small mb-2"><i class="bi bi-bug me-1"></i> <strong>Pathogen:</strong> ${Utils.escapeHtml(d.pathogen || 'N/A')}</p>
+                <p class="text-secondary small mb-2"><i class="bi bi-bug me-1"></i> <strong>Suspected Cause / Pathogen:</strong> ${Utils.escapeHtml(d.pathogen || 'N/A')}</p>
+                ${(d.trainedModelActive && d.confidence != null) ? `
                 <div class="mb-2">
                   <div class="d-flex justify-content-between small fw-semibold mb-1">
-                    <span>Diagnostic Confidence</span>
-                    <span class="text-success">${Number(d.confidence) || 0}%</span>
+                    <span>Model Confidence</span>
+                    <span class="text-success">${Number(d.confidence).toFixed(1)}%</span>
                   </div>
                   <div class="progress" style="height: 10px;">
-                    <div class="progress-bar bg-success progress-bar-striped" role="progressbar" style="width: ${Math.max(0, Math.min(100, Number(d.confidence) || 0))}%" aria-valuenow="${Number(d.confidence) || 0}" aria-valuemin="0" aria-valuemax="100"></div>
+                    <div class="progress-bar bg-success progress-bar-striped" role="progressbar" style="width: ${Math.max(0, Math.min(100, Number(d.confidence)))}%" aria-valuenow="${Number(d.confidence)}" aria-valuemin="0" aria-valuemax="100"></div>
                   </div>
-                </div>
+                </div>` : `
+                <div class="alert alert-warning py-2 px-3 small mb-2">
+                  <i class="bi bi-exclamation-circle me-1"></i> <strong>Demonstration Mode:</strong> ${Utils.escapeHtml(d.modelIntegrationNote || 'No trained CNN/MobileNet model confidence score is computed. Please verify symptoms against the Disease & Pest Advisory Hub and consult local KVK.')}
+                </div>`}
+                ${d.imageAnalysisSummary ? `
+                <div class="small text-secondary mb-1">
+                  <i class="bi bi-eye me-1 text-primary"></i> ${Utils.escapeHtml(d.imageAnalysisSummary)}
+                </div>` : ''}
                 <div class="small text-muted fst-italic">
-                  <i class="bi bi-cpu me-1"></i> ${Utils.escapeHtml(d.predictionProvider || 'Rule-Based Agricultural Expert Diagnostic Provider')}
+                  <i class="bi bi-cpu me-1"></i> ${Utils.escapeHtml(d.predictionProvider || 'Plant Pathology Advisory Engine')}
                 </div>
               </div>
             </div>
 
             <div class="card bg-light border-0 mb-3">
               <div class="card-body py-2">
-                <h6 class="fw-bold text-dark mb-1"><i class="bi bi-search text-primary me-1"></i> Observed Symptoms</h6>
+                <h6 class="fw-bold text-dark mb-1"><i class="bi bi-search text-primary me-1"></i> Observed Symptoms &amp; ROI Notes</h6>
                 <p class="small text-muted mb-0">${Utils.escapeHtml(d.symptoms)}</p>
               </div>
             </div>
@@ -557,7 +734,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <div class="col-md-6">
                 <div class="card border-success-subtle h-100">
                   <div class="card-header bg-success-subtle fw-bold text-success">
-                    <i class="bi bi-flower1 me-1"></i> Organic & Biological Remedies
+                    <i class="bi bi-flower1 me-1"></i> Organic, Cultural &amp; Biological Precautions
                   </div>
                   <div class="card-body small">
                     <p class="mb-0 text-secondary">${Utils.escapeHtml(d.organicRemedies)}</p>
@@ -567,7 +744,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               <div class="col-md-6">
                 <div class="card border-warning-subtle h-100">
                   <div class="card-header bg-warning-subtle fw-bold text-warning-emphasis">
-                    <i class="bi bi-capsule me-1"></i> Recommended Fungicide / Treatment
+                    <i class="bi bi-capsule me-1"></i> Chemical Caution &amp; Label Guidance
                   </div>
                   <div class="card-body small">
                     <p class="mb-0 text-secondary">${Utils.escapeHtml(d.chemicalRemedies)}</p>
@@ -578,17 +755,22 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             <div class="card border-info-subtle mb-3">
               <div class="card-header bg-info-subtle fw-bold text-info-emphasis">
-                <i class="bi bi-shield-check me-1"></i> Cultural Prevention & Good Agronomic Practices
+                <i class="bi bi-shield-check me-1"></i> Cultural Prevention &amp; Crop-Care Practices
               </div>
               <div class="card-body small">
                 <p class="mb-0 text-secondary">${Utils.escapeHtml(d.preventiveMeasures)}</p>
               </div>
             </div>
 
-            <div class="d-flex justify-content-between mt-3">
-              <button type="button" id="btnScanAnotherLeaf" class="btn btn-outline-danger">
-                <i class="bi bi-arrow-repeat me-1"></i> Scan Another Leaf
-              </button>
+            <div class="d-flex flex-wrap justify-content-between gap-2 mt-3">
+              <div class="d-flex flex-wrap gap-2">
+                <button type="button" id="btnScanAnotherLeaf" class="btn btn-outline-danger">
+                  <i class="bi bi-arrow-repeat me-1"></i> Scan Another Leaf
+                </button>
+                <a href="${d.advisoryEntryId ? `/crop-disease-advisory.html?entry=${encodeURIComponent(d.advisoryEntryId)}${d.trainedModelActive ? '' : '&demo=1'}` : '/crop-disease-advisory.html'}" class="btn btn-success">
+                  <i class="bi bi-journal-medical me-1"></i> Open Full Disease &amp; Pest Advisory
+                </a>
+              </div>
               <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
                 Close
               </button>
@@ -647,7 +829,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                           ${Utils.escapeHtml(item.severity)}
                         </span>
                       </td>
-                      <td class="text-success fw-bold">${Number(item.confidence) || 0}%</td>
+                      <td class="text-success fw-bold">${(item.trainedModelActive && item.confidence != null) ? `${Number(item.confidence).toFixed(1)}%` : '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Demo Mode</span>'}</td>
                       <td class="text-end">
                         <div class="btn-group btn-group-sm">
                           <button class="btn btn-outline-primary btn-view-history-detail" data-id="${item.id}" title="View Details">

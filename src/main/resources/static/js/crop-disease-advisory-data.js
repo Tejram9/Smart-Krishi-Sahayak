@@ -803,6 +803,414 @@
       aiModelClassId: 'soybean_girdle_beetle'
     },
 
+    // 5b. Cotton - Grey Mildew (Dahiya)
+    {
+      id: 'cotton-grey-mildew',
+      cropId: 'cotton',
+      cropName: { en: 'Cotton', mr: 'कापूस', hi: 'कपास' },
+      name: {
+        en: 'Grey Mildew (Dahiya)',
+        mr: 'कापसावरील दहिया (Grey Mildew)',
+        hi: 'कपास का दहिया / ग्रे मिल्ड्यू'
+      },
+      scientificName: 'Ramularia areola (Fungal)',
+      description: {
+        en: 'A common foliar fungal disease in rainfed Maharashtra cotton causing frosty white powdery patches on older leaves and premature defoliation.',
+        mr: 'महाराष्ट्रातील जिरायती कापसावर येणारा प्रमुख बुरशीजन्य रोग; पानांच्या खालच्या बाजूवर पांढरी दह्यासारखी बुरशी वाढून पाने अकाली गळतात.',
+        hi: 'कपास की पत्तियों पर लगने वाला प्रमुख फफूंद रोग, जिसमें निचली सतह पर सफेद चूर्ण जैसी परत दिखती है और पत्तियां झड़ने लगती हैं।'
+      },
+      category: 'disease',
+      categoryLabel: { en: 'Fungal Disease', mr: 'बुरशीजन्य रोग', hi: 'फफूंद जनित रोग' },
+      affectedParts: ['leaves'],
+      affectedPartsLabel: { en: 'Mature & Lower Leaves', mr: 'जुन्या आणि खालच्या पानांवर', hi: 'परिपक्व और निचली पत्तियां' },
+      symptoms: {
+        en: [
+          'Irregular angular pale translucent spots bounded by minor leaf veins on older leaves',
+          'Frosty white powdery fungal growth visible on the lower leaf surface (resembling curd/dahiya)',
+          'Affected leaves turn yellowish-brown, dry up, and shed prematurely'
+        ],
+        mr: [
+          'पानांच्या मुख्य शिरांमधील कोपऱ्यात अनियमित फिकट पिवळसर ठिपके दिसतात',
+          'पानांच्या खालच्या बाजूवर पांढरी दह्यासारखी बुरशीची वाढ (दहिया) स्पष्ट दिसते',
+          'रोगाची तीव्रता वाढल्यास पाने पिवळसर-तपकिरी होऊन वेळेपूर्वी गळून पडतात'
+        ],
+        hi: [
+          'पुरानी पत्तियों पर नसों से घिरे हल्के पीले-पारदर्शी कोणीय धब्बे बनते हैं',
+          'पत्तियों की निचली सतह पर दही जैसी सफेद चूर्णिल फफूंद उभर आती है',
+          'गंभीर संक्रमण में पत्तियां सूखकर समय से पहले झड़ जाती हैं'
+        ]
+      },
+      symptomKeywords: ['grey mildew', 'dahiya', 'white powdery', 'frosty growth', 'दहिया', 'पांढरी बुरशी', 'सफेद चूर्ण'],
+      typicalConditions: {
+        en: 'Cool nights (15-20°C), morning dew, late monsoon humidity (>80%), and overly dense cotton canopies during flowering to boll development.',
+        mr: 'सप्टेंबर-ऑक्टोबरमध्ये थंड रात्री, सकाळचे धुके व दव, जास्त आर्द्रता (८०% पेक्षा अधिक) आणि दाट पीक वाढ.',
+        hi: 'फूल से गूलर बनते समय ठंडी रातें, सुबह की ओस, ८०% से अधिक नमी और घनी फसल।'
+      },
+      prevention: {
+        en: [
+          'Follow recommended plant spacing to ensure free air circulation inside the canopy',
+          'Avoid excessive nitrogenous fertilizer doses that promote dense succulent foliage',
+          'Remove crop debris and volunteer cotton plants after harvest'
+        ],
+        mr: [
+          'पिकांमध्ये खेळती हवा राहण्यासाठी शिफारशीत अंतरावर लागवड करावी',
+          'नत्र खताची अनावश्यक जास्त मात्रा देणे टाळावे',
+          'काढणीनंतर मागील पिकाचे अवशेष व पऱ्हाट्या शेताबाहेर नष्ट कराव्यात'
+        ],
+        hi: [
+          'हवा के संचार हेतु अनुशंसित दूरी पर बुवाई करें',
+          'अत्यधिक नाइट्रोजन उर्वरक के प्रयोग से बचें',
+          'कटाई के बाद फसल अवशेष नष्ट करें'
+        ]
+      },
+      integratedManagement: {
+        cultural: {
+          en: [
+            'Keep field borders weed-free and maintain drainage channels to lower canopy humidity',
+            'Pick and safely dispose of severely affected older lower leaves in early patches'
+          ],
+          mr: [
+            'शेतातील तण नियंत्रण व निचरा व्यवस्थेद्वारे पिकातील आर्द्रता कमी राखावी',
+            'सुरुवातीला खालील बाधित पाने तोडून नष्ट करावीत'
+          ],
+          hi: [
+            'खेत में जल निकासी और खरपतवार नियंत्रण से नमी कम रखें',
+            'शुरुआत में निचली संक्रमित पत्तियां हटा दें'
+          ]
+        },
+        biologicalMechanical: {
+          en: [
+            'Monitor undersides of lower leaves weekly from August-September onward',
+            'Use preventive bio-control sprays such as Pseudomonas fluorescens or Trichoderma formulations as guided by university advisories'
+          ],
+          mr: [
+            'ऑगस्ट-सप्टेंबरपासून खालच्या पानांची नियमित तपासणी करावी',
+            'कृषी विद्यापीठाच्या सल्ल्यानुसार स्यूडोमोनास फ्लुओरेसन्स किंवा ट्रायकोडर्मा आधारित जैविक फवारणीचा वापर करावा'
+          ],
+          hi: [
+            'अगस्त-सितंबर से निचली पत्तियों की नियमित जांच करें',
+            'कृषि विश्वविद्यालय की सलाह से जैविक स्यूडोमोनास या ट्राइकोडर्मा का निवारक उपयोग करें'
+          ]
+        },
+        chemicalCautionGuidance: {
+          en: 'Avoid unverified chemical dosages. Consult your local Krishi Vigyan Kendra (KVK) or Agriculture Extension Officer and strictly follow CIBRC-registered product label instructions if economic defoliation risk is confirmed.',
+          mr: 'अंदाजे किंवा अनावश्यक रासायनिक फवारणी टाळावी. रोगाचा प्रादुर्भाव वाढत असल्यास जवळच्या कृषी विज्ञान केंद्र (KVK) किंवा कृषी अधिकाऱ्यांच्या सल्ल्यानुसार CIBRC मान्यताप्राप्त लेबल निर्देशांप्रमाणेच फवारणी करावी.',
+          hi: 'बिना पुष्टि के मनमानी रासायनिक मात्रा न डालें। संक्रमण बढ़ने पर स्थानीय केवीके (KVK) या कृषि अधिकारी से परामर्श कर केवल CIBRC पंजीकृत लेबल के अनुसार उपयोग करें।'
+        }
+      },
+      irrigationPrecautions: {
+        en: 'Avoid evening or overhead irrigation and water stagnation during humid periods; schedule light root-zone irrigation in morning hours only if soil moisture stress occurs.',
+        mr: 'दमट हवामानात संध्याकाळी किंवा वरून पाणी देणे आणि शेतात पाणी साचू देणे टाळावे; गरज असल्यास सकाळच्या वेळेतच हलके ओलित द्यावे.',
+        hi: 'नमी वाले मौसम में शाम की सिंचाई व जलभराव से बचें; जरूरत होने पर केवल सुबह जड़ क्षेत्र में हल्की सिंचाई करें।'
+      },
+      expertConsultationSigns: {
+        en: [
+          'Frosty white patches spread rapidly to upper fruiting branches and cause noticeable premature leaf shedding',
+          'Defoliation threatens boll filling during peak square/boll development'
+        ],
+        mr: [
+          'पांढरे ठिपके वरील फांद्यांपर्यंत झपाट्याने पसरून पाने मोठ्या प्रमाणात गळू लागल्यास',
+          'बोंडे भरण्याच्या मुख्य काळात अकाली पानगळ होत असल्यास'
+        ],
+        hi: [
+          'सफेद धब्बे ऊपरी टहनियों तक तेजी से फैलें और पत्तियां झड़ने लगें',
+          'गूलर भरने के समय पत्तियों का नुकसान बढ़ने लगे'
+        ]
+      },
+      safetyNotice: {
+        en: 'Safety Note: Wear protective gloves and mask during any spraying operation and never mix incompatible agrochemicals without expert verification.',
+        mr: 'दक्षता सूचना: कोणत्याही फवारणीपूर्वी संरक्षक हातमोजे व मास्क वापरावा आणि तज्ज्ञांच्या सल्ल्याशिवाय दोन औषधांचे मिश्रण करू नये.',
+        hi: 'सुरक्षा सूचना: किसी भी छिड़काव से पहले सुरक्षा दस्ताने व मास्क पहनें और विशेषज्ञ सलाह के बिना रसायन न मिलाएं।'
+      },
+      authoritativeSource: {
+        institution: {
+          en: 'ICAR - Central Institute for Cotton Research (CICR), Nagpur',
+          mr: 'आयसीएआर - केंद्रीय कापूस संशोधन संस्था (CICR), नागपूर',
+          hi: 'भाकृअनुप - केंद्रीय कपास अनुसंधान संस्थान (CICR), नागपुर'
+        },
+        referenceDocument: {
+          en: 'Cotton Integrated Disease Management Bulletin (ICAR-CICR & Dr. PDKV Akola)',
+          mr: 'कापूस एकात्मिक रोग व्यवस्थापन पुस्तिका (CICR नागपूर व डॉ. पं. दे. कृ. वि. अकोला)',
+          hi: 'कपास एकीकृत रोग प्रबंधन निर्देशिका (CICR नागपुर)'
+        },
+        portalUrl: 'https://cicr.org.in',
+        portalName: 'ICAR-CICR Nagpur'
+      },
+      aiModelClassId: 'cotton_grey_mildew'
+    },
+
+    // 5c. Cotton - Leaf Curl Disease (CLCuD)
+    {
+      id: 'cotton-leaf-curl',
+      cropId: 'cotton',
+      cropName: { en: 'Cotton', mr: 'कापूस', hi: 'कपास' },
+      name: {
+        en: 'Cotton Leaf Curl Disease (CLCuD)',
+        mr: 'कापूस पर्णगुच्छ / पानमुरडा रोग (CLCuD)',
+        hi: 'कपास पत्ती मरोड़ रोग (CLCuD)'
+      },
+      scientificName: 'Cotton Leaf Curl Begomovirus (Whitefly Vector)',
+      description: {
+        en: 'A viral disease spread by whiteflies (Bemisia tabaci) causing leaf curling, vein thickening, and stunted growth in susceptible cotton.',
+        mr: 'पांढऱ्या माशीद्वारे प्रसारित होणारा विषाणूजन्य रोग; पाने वर किंवा खाली मुरगळतात, शिरा जाड होतात आणि झाडाची वाढ खुंटते.',
+        hi: 'सफेद मक्खी से फैलने वाला विषाणु जनित रोग, जिससे पत्तियां मुड़ती हैं, नसें मोटी हो जाती हैं और पौधे की बढ़वार रुक जाती है।'
+      },
+      category: 'disease',
+      categoryLabel: { en: 'Viral Disease', mr: 'विषाणूजन्य रोग', hi: 'विषाणु जनित रोग' },
+      affectedParts: ['leaves', 'flower', 'whole-plant'],
+      affectedPartsLabel: { en: 'Young Leaves & Growing Shoots', mr: 'कोवळी पाने आणि शेंडे', hi: 'नई पत्तियां और ऊपरी कलियां' },
+      symptoms: {
+        en: [
+          'Upward or downward cupping/curling of young upper leaves',
+          'Prominent thickening and darkening of veins visible against sunlight',
+          'Small leaf-like outgrowths (enations) on the underside of curled leaves and stunted internodes'
+        ],
+        mr: [
+          'कोवळी व वरची पाने वरच्या किंवा खालच्या बाजूने मुरगळतात',
+          'सूर्यप्रकाशात पानांच्या शिरा जाड आणि गर्द हिरव्या दिसतात',
+          'मुरगळलेल्या पानांच्या खालच्या बाजूवर लहान पानासारखी वाढ आणि झाडांची खुरटी वाढ दिसते'
+        ],
+        hi: [
+          'ऊपरी नई पत्तियों का ऊपर या नीचे की ओर मुड़ना (कप आकार)',
+          'सूरज की रोशनी में पत्तियों की नसें मोटी व गहरी दिखना',
+          'पत्तियों की निचली सतह पर छोटे पत्ते जैसी उभार (एनेशन) और पौधे का बौना रहना'
+        ]
+      },
+      symptomKeywords: ['leaf curl', 'clcud', 'whitefly', 'vein thickening', 'enation', 'पानमुरडा', 'पांढरी माशी', 'पत्ती मरोड़'],
+      typicalConditions: {
+        en: 'Dry warm spells with rapid buildup of whitefly populations, abundance of weed hosts around bunds, and late-sown susceptible hybrids.',
+        mr: 'कोरडे उबदार हवामान, पांढऱ्या माशीचा वाढलेला प्रादुर्भाव, बांधावरील तणे आणि उशिरा पेरणी.',
+        hi: 'गर्म शुष्क मौसम, सफेद मक्खी का प्रकोप, मेड़ों पर खरपतवार और देर से बुवाई।'
+      },
+      prevention: {
+        en: [
+          'Grow region-recommended CLCuD-tolerant cotton hybrids and complete sowing on time',
+          'Eradicate alternate weed hosts (such as Kanghi, Peeli Buti) from field bunds and irrigation channels',
+          'Avoid excessive nitrogenous fertilizer application which attracts whiteflies'
+        ],
+        mr: [
+          'विभागानुसार शिफारशीत रोग-प्रतिकारक्षम वाणांची वेळेत पेरणी करावी',
+          'बांधावरील व पाटाकडील तणे स्वच्छ करून पांढऱ्या माशीचा आश्रय नष्ट करावा',
+          'नत्र खताचा अतिरेक टाळावा कारण कोवळ्या वाढीकडे पांढरी माशी आकर्षित होते'
+        ],
+        hi: [
+          'रोग सहनशील संकर किस्मों की समय पर बुवाई करें',
+          'खेत की मेड़ों और नालियों से वैकल्पिक खरपतवार नष्ट करें',
+          'अधिक नाइट्रोजन खाद के प्रयोग से बचें'
+        ]
+      },
+      integratedManagement: {
+        cultural: {
+          en: [
+            'Rogue out and safely destroy early severely virus-infected young plants to slow vector spread',
+            'Grow tall barrier crops (such as sorghum/maize) around field margins where advised locally'
+          ],
+          mr: [
+            'सुरुवातीलाच तीव्र विषाणूबाधित झाडे उपटून नष्ट करावीत जेणेकरून शेतात प्रसार टळेल',
+            'बांधाभोवती ज्वारी किंवा मका यांसारखे सापळा/संरक्षक पीक लावावे'
+          ],
+          hi: [
+            'शुरुआत में अत्यधिक संक्रमित पौधों को उखाड़कर नष्ट करें',
+            'खेत के किनारों पर ज्वार या मक्का की अवरोधक पट्टी लगाएं'
+          ]
+        },
+        biologicalMechanical: {
+          en: [
+            'Install yellow sticky traps @ 10-12 traps per acre to monitor and trap adult whiteflies',
+            'Use neem-based botanical repellents (azadirachtin/NSKE) during early sucking pest build-up and conserve ladybird beetles/chrysopids'
+          ],
+          mr: [
+            'पांढऱ्या माशीच्या नियंत्रणासाठी एकरी १० ते १२ पिवळे चिकट सापळे लावावेत',
+            'निंबोळी अर्क किंवा ॲझाडिरेक्टिनयुक्त वनस्पतीजन्य फवारणी करून मित्रकीटकांचे संरक्षण करावे'
+          ],
+          hi: [
+            'सफेद मक्खी की निगरानी हेतु प्रति एकड़ १०-१२ पीले चिपचिपे ट्रैप लगाएं',
+            'शुरुआत में नीम आधारित वनस्पति स्प्रे अपनाएं और मित्र कीटों को बचाएं'
+          ]
+        },
+        chemicalCautionGuidance: {
+          en: 'Chemical sprays do not cure an already virus-infected plant; management focuses strictly on vector (whitefly) suppression when threshold is crossed. Consult your local KVK and follow CIBRC-approved label guidance before selecting vector sprays.',
+          mr: 'विषाणूजन्य रोग औषधांनी बरा होत नाही; नियंत्रण प्रामुख्याने वाहक पांढऱ्या माशीवर केंद्रित असते. माशीची संख्या आर्थिक नुकसान पातळीपेक्षा वाढल्यास कृषी विज्ञान केंद्राच्या (KVK) सल्ल्याने व CIBRC लेबलप्रमाणेच कीटकनाशक निवडावे.',
+          hi: 'विषाणु रोग रासायनिक दवा से ठीक नहीं होता; नियंत्रण केवल सफेद मक्खी के प्रबंधन पर आधारित है। आर्थिक सीमा पार होने पर केवीके सलाह और CIBRC लेबल के अनुसार ही कीटनाशक चुनें।'
+        }
+      },
+      irrigationPrecautions: {
+        en: 'Avoid prolonged moisture stress followed by heavy flooding; steady soil moisture helps plants tolerate vector feeding pressure without harsh foliar wilting.',
+        mr: 'तीव्र पाण्याचा ताण पडल्यानंतर अचानक जास्त पाणी देणे टाळावे; जमिनीत संतुलित ओलावा राखल्यास पिकाची सहनशक्ती टिकून राहते.',
+        hi: 'लंबे सूखे के बाद अचानक भारी सिंचाई से बचें; संतुलित नमी बनाए रखने से पौधों की सहनशक्ति बढ़ती है।'
+      },
+      expertConsultationSigns: {
+        en: [
+          'Sudden surge of adult whiteflies (>6-8 adults/leaf) accompanied by upward leaf cupping in multiple rows',
+          'Suspected confusion between herbicide drift injury and viral vein thickening'
+        ],
+        mr: [
+          'पानावर पांढऱ्या माशीची संख्या झपाट्याने वाढून अनेक ओळींमध्ये पाने मुरगळत असल्यास',
+          'तणनाशकाचा दुष्परिणाम आणि विषाणूजन्य लक्षणांमध्ये संभ्रम असल्यास'
+        ],
+        hi: [
+          'पत्तियों पर सफेद मक्खी की संख्या तेजी से बढ़े और कई कतारों में पत्तियां मुड़ने लगें',
+          'खरपतवारनाशी क्षति और विषाणु लक्षणों में भ्रम होने पर'
+        ]
+      },
+      safetyNotice: {
+        en: 'Safety Note: Avoid repeated pyrethroid sprays which trigger whitefly resurgence; always rotate modes of action under expert advice.',
+        mr: 'दक्षता सूचना: सिंथेटिक पायरेथ्रॉईड्सची वारंवार फवारणी केल्यास पांढऱ्या माशीचा उद्रेक वाढू शकतो; तज्ज्ञांच्या सल्ल्याशिवाय फवारणी टाळावी.',
+        hi: 'सुरक्षा सूचना: सिंथेटिक पायरेथ्रॉइड का बार-बार छिड़काव सफेद मक्खी को बढ़ा सकता है; विशेषज्ञ सलाह के बिना छिड़काव न करें।'
+      },
+      authoritativeSource: {
+        institution: {
+          en: 'ICAR - Central Institute for Cotton Research (CICR), Nagpur',
+          mr: 'आयसीएआर - केंद्रीय कापूस संशोधन संस्था (CICR), नागपूर',
+          hi: 'भाकृअनुप - केंद्रीय कपास अनुसंधान संस्थान (CICR), नागपुर'
+        },
+        referenceDocument: {
+          en: 'Whitefly & Cotton Leaf Curl Virus Integrated Management Advisory (ICAR-CICR)',
+          mr: 'पांढरी माशी आणि कापूस पर्णगुच्छ रोग एकात्मिक व्यवस्थापन मार्गदर्शक (CICR)',
+          hi: 'सफेद मक्खी एवं कपास पत्ती मरोड़ प्रबंधन मार्गदर्शिका (CICR)'
+        },
+        portalUrl: 'https://cicr.org.in',
+        portalName: 'ICAR-CICR Nagpur'
+      },
+      aiModelClassId: 'cotton_leaf_curl'
+    },
+
+    // 5d. Soybean - Cercospora Leaf Spot / Blight
+    {
+      id: 'soybean-cercospora-leaf-spot',
+      cropId: 'soybean',
+      cropName: { en: 'Soybean', mr: 'सोयाबीन', hi: 'सोयाबीन' },
+      name: {
+        en: 'Cercospora Leaf Spot / Frogeye Blight',
+        mr: 'सोयाबीनवरील सर्कोस्पोरा पानांवरील ठिपके (Cercospora)',
+        hi: 'सोयाबीन सर्कोस्पोरा पत्ती धब्बा रोग'
+      },
+      scientificName: 'Cercospora kikuchii / Cercospora sojina (Fungal)',
+      description: {
+        en: 'Fungal foliar spot and blight complex in humid Kharif soybean causing circular grey-centered spots or purplish leaf bronzing that reduces photosynthetic area.',
+        mr: 'खरीप हंगामातील दमट हवामानात सोयाबीनवर येणारा बुरशीजन्य रोग; पानांवर करड्या केंद्राचे किंवा जांभळट-तपकिरी ठिपके पडून पानांची कार्यक्षमता घटते.',
+        hi: 'खरीफ की नम जलवायु में सोयाबीन की पत्तियों पर लगने वाला फफूंद रोग, जिसमें भूरे-सफेद केंद्र वाले धब्बे या ऊपरी पत्तियों का बैंगनी झुलसना दिखता है।'
+      },
+      category: 'disease',
+      categoryLabel: { en: 'Fungal Disease', mr: 'बुरशीजन्य रोग', hi: 'फफूंद जनित रोग' },
+      affectedParts: ['leaves', 'stem', 'fruit'],
+      affectedPartsLabel: { en: 'Leaves, Pods & Seed Coat', mr: 'पाने, शेंगा आणि बियाणे', hi: 'पत्तियां, फलियां और बीज' },
+      symptoms: {
+        en: [
+          'Circular to angular spots with light grey centers and reddish-brown borders on foliage',
+          'Upper exposed leaves showing purplish-red leathery discoloration (Cercospora blight)',
+          'Severe pod infection may leave purple staining on harvested soybean seeds'
+        ],
+        mr: [
+          'पानांवर मधोमध राखाडी-पांढरा भाग व कडेला लालसर-तपकिरी कडा असलेले ठिपके दिसतात',
+          'वरच्या पानांवर जांभळट-तांबूस रंगाचा राठपणा आणि करपा लक्षणे दिसतात',
+          'शेंगा बाधित झाल्यास काढणीतील सोयाबीन बियांवर जांभळट डाग राहू शकतात'
+        ],
+        hi: [
+          'पत्तियों पर भूरे-सफेद केंद्र और लाल-भूरे किनारे वाले गोल या कोणीय धब्बे दिखते हैं',
+          'ऊपरी धूप वाली पत्तियों पर बैंगनी-लाल रंग का झुलसा दिखाई देता है',
+          'फलियों के संक्रमण से कटाई के समय दानों पर बैंगनी दाग आ सकते हैं'
+        ]
+      },
+      symptomKeywords: ['cercospora', 'frogeye', 'purple leaf', 'grey spot', 'पानांवरील ठिपके', 'सर्कोस्पोरा', 'धब्बा रोग'],
+      typicalConditions: {
+        en: 'Warm humid Kharif weather (>25°C) with frequent showers or heavy dew during flowering and pod-filling stages.',
+        mr: 'फुलोरा व शेंगा भरण्याच्या काळात २५°C पेक्षा जास्त उबदार तापमान, सतत पाऊस आणि जास्त आर्द्रता.',
+        hi: 'फूल आने और फली भरते समय २५°C से अधिक तापमान, लगातार बारिश और अधिक नमी।'
+      },
+      prevention: {
+        en: [
+          'Always sow healthy, certified seed without purple seed-coat staining and use recommended seed treatment',
+          'Follow 2-year crop rotation with cereals such as sorghum or maize rather than continuous soybean monocropping',
+          'Maintain proper 45 cm row spacing and good surface drainage'
+        ],
+        mr: [
+          'जांभळे डाग नसलेले निरोगी प्रमाणित बियाणे निवडून बीजप्रक्रिया करावी',
+          'सोयाबीननंतर सलग सोयाबीन न घेता ज्वारी, मका किंवा रब्बी हरभऱ्याची पीक फेरपालट करावी',
+          '४५ सेंमी अंतर आणि शेतात उत्तम निचरा व्यवस्था राखावी'
+        ],
+        hi: [
+          'रोग-रहित प्रमाणित बीज चुनें और बुवाई से पहले बीजोपचार करें',
+          'लगातार सोयाबीन के बजाय मक्का या ज्वार के साथ फसल चक्र अपनाएं',
+          '४५ सेमी कतार दूरी और उचित जल निकासी रखें'
+        ]
+      },
+      integratedManagement: {
+        cultural: {
+          en: [
+            'Deep plough and bury infected soybean haulms after harvest to reduce overwintering fungal inoculum',
+            'Control broadleaf weeds that trap high canopy humidity'
+          ],
+          mr: [
+            'काढणीनंतर बाधित पालापाचोळा खोल नांगरटीने गाडून किंवा नष्ट करावा',
+            'पिकातील आर्द्रता वाढवणारे तण वेळेवर काढावे'
+          ],
+          hi: [
+            'कटाई के बाद संक्रमित अवशेषों को गहरी जुताई से मिट्टी में दबा दें',
+            'खेत से खरपतवार साफ रखें ताकि नमी कम रहे'
+          ]
+        },
+        biologicalMechanical: {
+          en: [
+            'Use Trichoderma bio-agent seed treatment prior to sowing to strengthen early seedling health',
+            'Inspect middle canopy foliage weekly during R3-R5 pod stages'
+          ],
+          mr: [
+            'पेरणीपूर्वी ट्रायकोडर्मा जैविक बीजप्रक्रियेचा वापर करावा',
+            'शेंगा भरण्याच्या काळात आठवड्यातून एकदा पानांची पाहणी करावी'
+          ],
+          hi: [
+            'बुवाई से पूर्व ट्राइकोडर्मा जैविक बीजोपचार अपनाएं',
+            'फली भरते समय साप्ताहिक रूप से पत्तियों की निगरानी करें'
+          ]
+        },
+        chemicalCautionGuidance: {
+          en: 'Avoid arbitrary chemical dosing. Consult your local Krishi Vigyan Kendra (KVK) or Agriculture Extension Officer and strictly follow CIBRC label instructions if foliar blight crosses recommended action thresholds.',
+          mr: 'स्वतःच्या मनाने अवाजवी रासायनिक मात्रा वापरू नका. रोगाची तीव्रता वाढल्यास स्थानिक कृषी विज्ञान केंद्र (KVK) किंवा कृषी अधिकाऱ्यांच्या सल्ल्यानुसार CIBRC मान्यताप्राप्त लेबल निर्देशांप्रमाणेच उपचार करावेत.',
+          hi: 'बिना सलाह मनमानी रसायन मात्रा का प्रयोग न करें। संक्रमण बढ़ने पर केवीके (KVK) या कृषि अधिकारी से संपर्क कर CIBRC पंजीकृत लेबल निर्देशों का पालन करें।'
+        }
+      },
+      irrigationPrecautions: {
+        en: 'Soybean is sensitive to waterlogging; drain excess monsoon rainwater promptly and avoid irrigation cycles that keep the canopy wet overnight.',
+        mr: 'सोयाबीन शेतात पाणी साचून देऊ नये; पावसाचे अतिरिक्त पाणी तत्काळ निचरा करावे आणि रात्रभर पाने ओली राहतील अशी सिंचन वेळ टाळावी.',
+        hi: 'सोयाबीन में जलभराव बिल्कुल न होने दें; अतिरिक्त बारिश का पानी तुरंत निकालें और रात में पत्तियां गीली रखने वाली सिंचाई से बचें।'
+      },
+      expertConsultationSigns: {
+        en: [
+          'Rapid leaf browning and early defoliation occurring before pods fill',
+          'Uncertainty distinguishing Cercospora leaf spot from bacterial pustule or soybean rust'
+        ],
+        mr: [
+          'शेंगा भरण्यापूर्वीच पाने वेगाने तपकिरी होऊन गळू लागल्यास',
+          'तांबेरा, जिवाणू करपा आणि सर्कोस्पोरा ठिपक्यांमध्ये संभ्रम असल्यास'
+        ],
+        hi: [
+          'फली भरने से पहले ही पत्तियां तेजी से झुलसकर झड़ने लगें',
+          'सोयाबीन रस्ट और सर्कोस्पोरा धब्बों की पहचान में संदेह हो'
+        ]
+      },
+      safetyNotice: {
+        en: 'Safety Note: Maintain pre-harvest waiting periods and avoid saving severely stained seeds from infected plots for next season.',
+        mr: 'दक्षता सूचना: काढणीपूर्व प्रतीक्षा कालावधी पाळावा आणि बाधित प्लॉटमधील डागाळलेले बियाणे पुढील हंगामासाठी राखून ठेवू नये.',
+        hi: 'सुरक्षा सूचना: कटाई पूर्व प्रतीक्षा अवधि का पालन करें और संक्रमित खेत के दागी बीजों को अगली बुवाई हेतु न रखें।'
+      },
+      authoritativeSource: {
+        institution: {
+          en: 'ICAR - Indian Institute of Soybean Research (IISR), Indore',
+          mr: 'आयसीएआर - भारतीय सोयाबीन संशोधन संस्था (IISR), इंदूर',
+          hi: 'भाकृअनुप - भारतीय सोयाबीन अनुसंधान संस्थान (IISR), इंदौर'
+        },
+        referenceDocument: {
+          en: 'Major Foliar Diseases of Soybean & Field Diagnostics (ICAR-IISR)',
+          mr: 'सोयाबीनवरील प्रमुख पानांवरील रोग व व्यवस्थापन (ICAR-IISR)',
+          hi: 'सोयाबीन के प्रमुख पर्ण रोग एवं प्रबंधन (ICAR-IISR)'
+        },
+        portalUrl: 'https://iisrindore.icar.gov.in',
+        portalName: 'ICAR-IISR'
+      },
+      aiModelClassId: 'soybean_cercospora_leaf_spot'
+    },
+
     // 6. Sugarcane - Red Rot
     {
       id: 'sugarcane-red-rot',
@@ -2139,18 +2547,29 @@
       matchedEntry = DISEASE_PEST_ENTRIES[0];
     }
 
-    const conf = Math.round(confidenceScore > 1 ? confidenceScore : confidenceScore * 100);
+    const hasNumericConfidence = typeof confidenceScore === 'number' && !Number.isNaN(confidenceScore) && confidenceScore > 0;
+    const conf = hasNumericConfidence
+      ? Math.round(confidenceScore > 1 ? confidenceScore : confidenceScore * 100)
+      : null;
 
     return {
       entry: matchedEntry,
       confidenceScore: conf,
-      isAiIdentified: true,
-      matchConfidenceBadge: `${conf}% Confidence Match`,
-      aiNotice: {
-        en: `AI leaf scan matched with ${matchedEntry.name.en} (${conf}% model confidence). This is a computer vision suggestion and not a certified lab diagnosis. Confirm with your local KVK.`,
-        mr: `एआय (AI) इमेज तपासणीनुसार ${matchedEntry.name.mr} ची संभाव्य शक्यता आढळली (${conf}% मॉडेल अचूकता). हे संगणकीय विश्लेषण असून अधिकृत प्रयोगशाळा चाचणी नाही. स्थानिक कृषी अधिकाऱ्यांकडून खात्री करा.`,
-        hi: `एआई पत्ती स्कैन द्वारा ${matchedEntry.name.hi} का संभावित मिलान पाया गया (${conf}% मॉडल विश्वसनीयता)। यह कंप्यूटर विजन आधारित सुझाव है, प्रमाणित प्रयोगशाला निदान नहीं। स्थानीय केवीके से पुष्टि करें।`
-      }
+      isAiIdentified: hasNumericConfidence,
+      matchConfidenceBadge: hasNumericConfidence
+        ? `${conf}% Confidence Match`
+        : 'Demonstration Sample Preview (No Trained Model Confidence)',
+      aiNotice: hasNumericConfidence
+        ? {
+            en: `AI leaf scan matched with ${matchedEntry.name.en} (${conf}% model confidence). This is a computer vision suggestion and not a certified lab diagnosis. Confirm with your local KVK.`,
+            mr: `एआय (AI) इमेज तपासणीनुसार ${matchedEntry.name.mr} ची संभाव्य शक्यता आढळली (${conf}% मॉडेल अचूकता). हे संगणकीय विश्लेषण असून अधिकृत प्रयोगशाळा चाचणी नाही. स्थानिक कृषी अधिकाऱ्यांकडून खात्री करा.`,
+            hi: `एआई पत्ती स्कैन द्वारा ${matchedEntry.name.hi} का संभावित मिलान पाया गया (${conf}% मॉडल विश्वसनीयता)। यह कंप्यूटर विजन आधारित सुझाव है, प्रमाणित प्रयोगशाला निदान नहीं। स्थानीय केवीके से पुष्टि करें।`
+          }
+        : {
+            en: `Demonstration Preview linked to ${matchedEntry.name.en}. No trained CNN/MobileNet model score was computed; inspect field symptoms carefully and confirm with your local KVK.`,
+            mr: `हे ${matchedEntry.name.mr} साठी प्रात्यक्षिक (Demonstration) मार्गदर्शन आहे. कोणतेही प्रशिक्षित AI मॉडेल टक्केवारी अचूकता मोजलेली नाही; कृपया शेतातील प्रत्यक्ष लक्षणे तपासून कृषी विज्ञान केंद्राची मदत घ्या.`,
+            hi: `यह ${matchedEntry.name.hi} के लिए डेमोंस्ट्रेशन मार्गदर्शन है। कोई प्रशिक्षित AI मॉडल स्कोर नहीं निकाला गया है; खेत के लक्षण देखकर स्थानीय केवीके से पुष्टि करें।`
+          }
     };
   }
 

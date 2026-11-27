@@ -1,5 +1,10 @@
 export {};
-const { calculateRecommendation } = require('../src/main/resources/static/js/equipment-irrigation-data.js');
+const {
+  calculateRecommendation,
+  CROP_IRRIGATION_SCHEDULES,
+  SMALL_MEDIUM_EQUIPMENT_CONSIDERATIONS,
+  evaluateCropIrrigationPlan
+} = require('../src/main/resources/static/js/equipment-irrigation-data.js');
 
 describe('Decision Advisor - "Which One Should I Choose?" Guidance Engine', () => {
   test('should recommend Drip Irrigation for fruit orchards', () => {
@@ -146,5 +151,31 @@ describe('Decision Advisor - "Which One Should I Choose?" Guidance Engine', () =
     expect(result.unavailableInfoNotice.en.length).toBeGreaterThan(20);
     expect(result.unavailableInfoNotice.mr.length).toBeGreaterThan(20);
     expect(result.unavailableInfoNotice.hi.length).toBeGreaterThan(20);
+  });
+
+  test('Crop-wise irrigation planner covers Cotton, Soybean, Wheat, Gram & pauses irrigation in rain', () => {
+    expect(CROP_IRRIGATION_SCHEDULES.length).toBeGreaterThanOrEqual(8);
+    expect(SMALL_MEDIUM_EQUIPMENT_CONSIDERATIONS.en.length).toBeGreaterThanOrEqual(2);
+    expect(SMALL_MEDIUM_EQUIPMENT_CONSIDERATIONS.mr.length).toBeGreaterThanOrEqual(2);
+    expect(SMALL_MEDIUM_EQUIPMENT_CONSIDERATIONS.hi.length).toBeGreaterThanOrEqual(2);
+
+    const cottonRain = evaluateCropIrrigationPlan({
+      cropId: 'cotton',
+      growthStage: 'flowering',
+      weatherCondition: 'rain',
+      rainMm: 8.5
+    });
+    expect(cottonRain.isRainPaused).toBe(true);
+    expect(cottonRain.weatherAdvice.en).toContain('PAUSE IRRIGATION');
+    expect(cottonRain.stageGuidance.en).toContain('CRITICAL STAGE');
+    expect(cottonRain.schedule.overIrrigationWarning.mr).toBeTruthy();
+
+    const wheatCri = evaluateCropIrrigationPlan({
+      cropId: 'wheat',
+      growthStage: 'seedling',
+      weatherCondition: 'dry'
+    });
+    expect(wheatCri.isRainPaused).toBe(false);
+    expect(wheatCri.stageGuidance.en).toContain('CRI');
   });
 });

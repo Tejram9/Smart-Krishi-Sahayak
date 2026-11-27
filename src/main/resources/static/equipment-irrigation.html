@@ -455,6 +455,15 @@
         </div>
       </div>
 
+      <!-- Equipment Selection Guide for Small & Medium Farmers -->
+      <div id="smallMediumEquipGuide" class="card border-success-subtle bg-light-subtle rounded-4 p-3 mb-4 shadow-sm">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <h6 class="fw-bold text-success m-0"><i class="bi bi-clipboard2-check-fill me-2"></i>Selection Considerations for Small &amp; Medium Farmers</h6>
+          <span class="badge bg-success-subtle text-success border border-success-subtle">Practical Cost &amp; Safety Guide</span>
+        </div>
+        <ul id="smallMediumEquipList" class="small text-secondary mb-0 ps-3"></ul>
+      </div>
+
       <!-- Equipment Empty State -->
       <div id="equipmentEmptyState" class="state-container d-none">
         <div class="state-icon"><i class="bi bi-search"></i></div>
@@ -498,6 +507,70 @@
       <!-- Irrigation Grid -->
       <div id="irrigationGrid" class="row g-4">
         <!-- Rendered dynamically by equipment-irrigation.js -->
+      </div>
+
+      <!-- WORKFLOW D: Crop-Wise, Growth-Stage & Weather Irrigation Planner -->
+      <div id="cropIrrigationPlannerCard" class="card border-primary-subtle rounded-4 shadow-sm p-4 mt-5">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle mb-1">
+              <i class="bi bi-calendar2-week me-1"></i> Crop-Wise &amp; Weather-Aware Irrigation Guide
+            </span>
+            <h4 class="fw-bold text-dark m-0">Growth-Stage Watering, Conservation &amp; Over-Irrigation Precautions</h4>
+          </div>
+          <button type="button" id="btnFetchIrrigationWeather" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-cloud-sun me-1"></i> Check Live District Weather First
+          </button>
+        </div>
+
+        <form id="cropIrrigationPlannerForm" class="row g-3 mb-3">
+          <div class="col-12 col-md-4">
+            <label for="irrigCropSelect" class="form-label small fw-bold text-dark">Select Crop</label>
+            <select id="irrigCropSelect" class="form-select">
+              <option value="cotton">Cotton (कापूस / कपास)</option>
+              <option value="soybean">Soybean (सोयाबीन)</option>
+              <option value="wheat">Wheat (गहू / गेहूं)</option>
+              <option value="gram">Gram / Chickpea (हरभरा / चना)</option>
+              <option value="onion">Onion (कांदा / प्याज)</option>
+              <option value="tomato">Tomato (टोमॅटो / टमाटर)</option>
+              <option value="sugarcane">Sugarcane (ऊस / गन्ना)</option>
+              <option value="pomegranate">Pomegranate (डाळिंब / अनार)</option>
+              <option value="jowar">Jowar / Sorghum (ज्वारी / ज्वार)</option>
+            </select>
+          </div>
+          <div class="col-12 col-md-4">
+            <label for="irrigStageSelect" class="form-label small fw-bold text-dark">Crop Growth Stage</label>
+            <select id="irrigStageSelect" class="form-select">
+              <option value="seedling">Germination / Seedling / Establishment</option>
+              <option value="vegetative">Vegetative / Branching / Tillering</option>
+              <option value="flowering" selected>Flowering / Squaring / Bulbing (Critical)</option>
+              <option value="maturity">Pod / Boll / Fruit / Grain Filling &amp; Maturity</option>
+            </select>
+          </div>
+          <div class="col-12 col-md-4">
+            <label for="irrigWeatherSelect" class="form-label small fw-bold text-dark">Current Weather / Rainfall Condition</label>
+            <select id="irrigWeatherSelect" class="form-select">
+              <option value="dry">Normal Warm / Dry Weather</option>
+              <option value="rain">Active Rain or Rain Forecasted Today</option>
+              <option value="hot">Heatwave / Very Hot (&gt;38°C)</option>
+              <option value="humid">High Humidity / Monsoon Cloudy</option>
+            </select>
+          </div>
+          <div class="col-12 col-md-6">
+            <div class="input-group input-group-sm">
+              <span class="input-group-text">District (for live weather)</span>
+              <input type="text" id="irrigDistrictInput" class="form-control" value="Pune" placeholder="e.g. Pune, Akola, Nashik">
+            </div>
+          </div>
+          <div class="col-12 col-md-6 text-md-end">
+            <button type="submit" class="btn btn-primary btn-sm px-4 fw-semibold">
+              <i class="bi bi-droplet-fill me-1"></i> Show Stage &amp; Weather Irrigation Plan
+            </button>
+          </div>
+        </form>
+
+        <div id="irrigWeatherLiveNote" class="alert alert-light border small d-none mb-3"></div>
+        <div id="cropIrrigationPlanResult"></div>
       </div>
     </section>
 

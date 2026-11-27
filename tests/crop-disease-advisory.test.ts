@@ -347,5 +347,22 @@ describe('Crop Disease & Pest Advisory - Core Library & Engine Tests', () => {
       expect(result.entry.cropId).toBe('soybean');
       expect(result.confidenceScore).toBe(88);
     });
+
+    test('AI diagnostic adapter supports Demonstration Mode with null confidence and Cotton/Soybean entries', () => {
+      expect(getAdvisoryById('cotton-grey-mildew')).toBeDefined();
+      expect(getAdvisoryById('cotton-leaf-curl')).toBeDefined();
+      expect(getAdvisoryById('soybean-cercospora-leaf-spot')).toBeDefined();
+
+      const demoResult = adaptAiDiagnosticResult({
+        predictedLabel: 'cotton-grey-mildew',
+        cropId: 'cotton',
+        confidenceScore: null
+      });
+      expect(demoResult).toBeDefined();
+      expect(demoResult.entry.id).toBe('cotton-grey-mildew');
+      expect(demoResult.confidenceScore).toBeNull();
+      expect(demoResult.isAiIdentified).toBe(false);
+      expect(demoResult.matchConfidenceBadge).toContain('Demonstration');
+    });
   });
 });

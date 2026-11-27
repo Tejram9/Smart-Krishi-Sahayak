@@ -117,3 +117,24 @@ export interface AdvisorRecommendation {
   authoritativeSource?: AuthoritativeSource;
   unavailableInfoNotice?: LocalizedText;
 }
+
+export type GrowthStageKey = 'seedling' | 'vegetative' | 'flowering' | 'maturity';
+export type IrrigationWeatherCondition = 'dry' | 'rain' | 'hot' | 'humid';
+
+export interface CropIrrigationSchedule {
+  id: string;
+  cropName: LocalizedText;
+  waterNeed: LocalizedText;
+  preferredMethod: LocalizedText;
+  criticalStages: Record<GrowthStageKey, LocalizedText>;
+  conservationPractices: LocalizedText;
+  overIrrigationWarning: LocalizedText;
+}
+
+export interface CropIrrigationPlanResult {
+  schedule: CropIrrigationSchedule;
+  stageKey: GrowthStageKey;
+  stageGuidance: LocalizedText;
+  weatherAdvice: LocalizedText;
+  isRainPaused: boolean;
+}

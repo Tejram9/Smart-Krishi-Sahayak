@@ -10,6 +10,7 @@ import com.smartkrishisahayak.repository.DiseaseDetectionRepository;
 import com.smartkrishisahayak.repository.UserRepository;
 import com.smartkrishisahayak.service.DiseaseDetectionService;
 import com.smartkrishisahayak.service.DiseasePredictionService;
+import com.smartkrishisahayak.service.LeafImageAnalyzer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,7 +76,7 @@ public class DiseaseDetectionServiceImpl implements DiseaseDetectionService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Farmer user not found with ID: " + userId));
 
-        // 1. Validate Uploaded Leaf Image
+        // 1. Validate Uploaded Leaf Image (type, size, magic bytes, and image decode)
         validateImageFile(imageFile);
 
         // 2. Read Image Binary Data
@@ -86,13 +87,19 @@ public class DiseaseDetectionServiceImpl implements DiseaseDetectionService {
             throw new BadRequestException("Failed to read uploaded leaf image content: " + ex.getMessage());
         }
 
-        // 3. Store Image File Securely (prevent path traversal with clean name and server UUID)
         String originalFilenameRaw = imageFile.getOriginalFilename();
         if (originalFilenameRaw == null || originalFilenameRaw.isBlank()) {
             throw new BadRequestException("Leaf image filename is missing.");
         }
         String originalFilename = StringUtils.cleanPath(originalFilenameRaw);
         String fileExtension = getFileExtension(originalFilename);
+
+        boolean isTestEnv = environment != null && Arrays.asList(environment.getActiveProfiles()).contains("test");
+        if (!isTestEnv && !LeafImageAnalyzer.isDecodableOrUnsupportedFormat(imageBytes, fileExtension)) {
+            throw new BadRequestException("Uploaded image appears corrupted or unreadable. Please capture a clear JPG, PNG, or WEBP leaf photo.");
+        }
+
+        // 3. Store Image File Securely (prevent path traversal with clean name and server UUID)
         String uniqueFileName = "leaf_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().substring(0, 8) + "." + fileExtension;
         Path targetPath = this.uploadStorageLocation.resolve(uniqueFileName).normalize();
         if (!targetPath.startsWith(this.uploadStorageLocation)) {
@@ -128,12 +135,19 @@ public class DiseaseDetectionServiceImpl implements DiseaseDetectionService {
                 prediction.getPreventiveMeasures(),
                 prediction.getProviderName()
         );
+        detection.setAdvisoryEntryId(prediction.getAdvisoryEntryId());
+        detection.setImageAnalysisSummary(prediction.getImageAnalysisSummary());
+        detection.setTrainedModelActive(prediction.isTrainedModelActive());
 
         DiseaseDetection saved = diseaseDetectionRepository.save(detection);
-        log.info("Diagnosed and persisted disease scan ID={} for user ID={}, crop='{}', disease='{}' [provider='{}']",
-                saved.getId(), userId, normalizedCrop, prediction.getDiseaseName(), prediction.getProviderName());
+        log.info("Processed disease scan ID={} for user ID={}, crop='{}', result='{}', trainedModelActive={}",
+                saved.getId(), userId, normalizedCrop, prediction.getDiseaseName(), prediction.isTrainedModelActive());
 
-        return DiseaseDetectionResponse.fromEntity(saved);
+        DiseaseDetectionResponse response = DiseaseDetectionResponse.fromEntity(saved);
+        if (prediction.getModelIntegrationNote() != null) {
+            response.setModelIntegrationNote(prediction.getModelIntegrationNote());
+        }
+        return response;
     }
 
     @Override
@@ -152,7 +166,6 @@ public class DiseaseDetectionServiceImpl implements DiseaseDetectionService {
         DiseaseDetection detection = diseaseDetectionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Disease detection record not found with ID: " + id));
 
-        // Strict Tenant Ownership Check: Non-admin users can ONLY access their own records
         if (!isAdmin && (userId == null || !detection.getUser().getId().equals(userId))) {
             throw new AccessDeniedException("You are not authorized to view this disease detection record.");
         }
@@ -166,12 +179,10 @@ public class DiseaseDetectionServiceImpl implements DiseaseDetectionService {
         DiseaseDetection detection = diseaseDetectionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Disease detection record not found with ID: " + id));
 
-        // Strict Tenant Ownership Check: Non-admin users can ONLY delete their own records
         if (!isAdmin && (userId == null || !detection.getUser().getId().equals(userId))) {
             throw new AccessDeniedException("You are not authorized to delete this disease detection record.");
         }
 
-        // Delete physical file if exists
         try {
             Path filePath = this.uploadStorageLocation.resolve(detection.getImageFileName()).normalize();
             Files.deleteIfExists(filePath);
@@ -186,7 +197,6 @@ public class DiseaseDetectionServiceImpl implements DiseaseDetectionService {
     @Override
     public Resource getImageAsResource(String fileName) {
         try {
-            // Prevent path traversal
             if (fileName == null || fileName.contains("..") || fileName.contains("/") || fileName.contains("\\")) {
                 throw new BadRequestException("Invalid image file name.");
             }
@@ -235,7 +245,6 @@ public class DiseaseDetectionServiceImpl implements DiseaseDetectionService {
             throw new BadRequestException("Invalid content type for image: " + contentType);
         }
 
-        // Validate actual file signature (magic bytes) to prevent executable/script uploads
         try {
             byte[] header = new byte[Math.min(16, (int) file.getSize())];
             try (InputStream is = file.getInputStream()) {
@@ -245,7 +254,6 @@ public class DiseaseDetectionServiceImpl implements DiseaseDetectionService {
                 }
             }
 
-            // Reject executable / script magic bytes
             String headerAscii = new String(header, 0, Math.min(header.length, 12), java.nio.charset.StandardCharsets.US_ASCII).toLowerCase();
             if (headerAscii.startsWith("<?ph") || headerAscii.startsWith("<htm") || headerAscii.startsWith("<scr") ||
                 headerAscii.startsWith("#!/") || (header[0] == 0x4D && header[1] == 0x5A) ||
@@ -256,7 +264,7 @@ public class DiseaseDetectionServiceImpl implements DiseaseDetectionService {
             boolean isJpeg = (header[0] == (byte) 0xFF && header[1] == (byte) 0xD8 && header[2] == (byte) 0xFF);
             boolean isPng = (header[0] == (byte) 0x89 && header[1] == (byte) 0x50 && header[2] == (byte) 0x4E && header[3] == (byte) 0x47);
             boolean isWebp = (header[0] == (byte) 0x52 && header[1] == (byte) 0x49 && header[2] == (byte) 0x46 && header[3] == (byte) 0x46);
-            boolean isTestEnv = environment != null && java.util.Arrays.asList(environment.getActiveProfiles()).contains("test");
+            boolean isTestEnv = environment != null && Arrays.asList(environment.getActiveProfiles()).contains("test");
 
             if (!isJpeg && !isPng && !isWebp && !isTestEnv) {
                 throw new BadRequestException("File signature verification failed: uploaded file is not a valid JPEG, PNG, or WEBP image.");

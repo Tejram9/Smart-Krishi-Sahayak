@@ -21,6 +21,11 @@ public class DiseaseDetectionResponse {
     private String chemicalRemedies;
     private String preventiveMeasures;
     private String predictionProvider;
+    private boolean trainedModelActive;
+    private boolean demonstrationMode;
+    private String advisoryEntryId;
+    private String imageAnalysisSummary;
+    private String modelIntegrationNote;
     private LocalDateTime detectedAt;
 
     public DiseaseDetectionResponse() {
@@ -36,7 +41,6 @@ public class DiseaseDetectionResponse {
         response.setCropName(entity.getCropName());
         response.setImageFileName(entity.getImageFileName());
         response.setOriginalFileName(entity.getOriginalFileName());
-        // Clean public image URL without exposing internal filesystem paths
         response.setImageUrl("/api/v1/disease/images/" + entity.getImageFileName());
         response.setDiseaseName(entity.getDiseaseName());
         response.setPathogen(entity.getPathogen());
@@ -47,11 +51,21 @@ public class DiseaseDetectionResponse {
         response.setChemicalRemedies(entity.getChemicalRemedies());
         response.setPreventiveMeasures(entity.getPreventiveMeasures());
         response.setPredictionProvider(entity.getPredictionProvider());
+        boolean modelActive = Boolean.TRUE.equals(entity.getTrainedModelActive()) && entity.getConfidence() != null;
+        response.setTrainedModelActive(modelActive);
+        response.setDemonstrationMode(!modelActive);
+        response.setAdvisoryEntryId(entity.getAdvisoryEntryId());
+        response.setImageAnalysisSummary(entity.getImageAnalysisSummary());
+        if (!modelActive) {
+            response.setModelIntegrationNote(
+                    "Demonstration / symptom-guided mode active because no trained CNN/MobileNet inference service is currently configured. " +
+                    "Configure DISEASE_MODEL_ENABLED=true and DISEASE_MODEL_API_URL to enable live vision predictions and confidence scores."
+            );
+        }
         response.setDetectedAt(entity.getDetectedAt());
         return response;
     }
 
-    // Getters and Setters
     public Long getId() {
         return id;
     }
@@ -170,6 +184,46 @@ public class DiseaseDetectionResponse {
 
     public void setPredictionProvider(String predictionProvider) {
         this.predictionProvider = predictionProvider;
+    }
+
+    public boolean isTrainedModelActive() {
+        return trainedModelActive;
+    }
+
+    public void setTrainedModelActive(boolean trainedModelActive) {
+        this.trainedModelActive = trainedModelActive;
+    }
+
+    public boolean isDemonstrationMode() {
+        return demonstrationMode;
+    }
+
+    public void setDemonstrationMode(boolean demonstrationMode) {
+        this.demonstrationMode = demonstrationMode;
+    }
+
+    public String getAdvisoryEntryId() {
+        return advisoryEntryId;
+    }
+
+    public void setAdvisoryEntryId(String advisoryEntryId) {
+        this.advisoryEntryId = advisoryEntryId;
+    }
+
+    public String getImageAnalysisSummary() {
+        return imageAnalysisSummary;
+    }
+
+    public void setImageAnalysisSummary(String imageAnalysisSummary) {
+        this.imageAnalysisSummary = imageAnalysisSummary;
+    }
+
+    public String getModelIntegrationNote() {
+        return modelIntegrationNote;
+    }
+
+    public void setModelIntegrationNote(String modelIntegrationNote) {
+        this.modelIntegrationNote = modelIntegrationNote;
     }
 
     public LocalDateTime getDetectedAt() {

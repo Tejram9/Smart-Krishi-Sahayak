@@ -7,12 +7,14 @@ import com.smartkrishisahayak.dto.response.ChatSessionResponse;
 import com.smartkrishisahayak.dto.response.SafetyAssessment;
 import com.smartkrishisahayak.entity.ChatMessage;
 import com.smartkrishisahayak.entity.ChatSession;
+import com.smartkrishisahayak.entity.FarmerProfile;
 import com.smartkrishisahayak.entity.User;
 import com.smartkrishisahayak.entity.enums.MessageSender;
 import com.smartkrishisahayak.entity.enums.PreferredLanguage;
 import com.smartkrishisahayak.exception.ResourceNotFoundException;
 import com.smartkrishisahayak.repository.ChatMessageRepository;
 import com.smartkrishisahayak.repository.ChatSessionRepository;
+import com.smartkrishisahayak.repository.FarmerProfileRepository;
 import com.smartkrishisahayak.repository.UserRepository;
 import com.smartkrishisahayak.security.UserPrincipal;
 import com.smartkrishisahayak.service.AgricultureKnowledgeService;
@@ -44,6 +46,9 @@ public class ChatServiceImpl implements ChatService {
     private final AiChatService aiChatService;
     private final AgricultureKnowledgeService agricultureKnowledgeService;
     private final AgricultureSafetyService agricultureSafetyService;
+
+    @Autowired(required = false)
+    private FarmerProfileRepository farmerProfileRepository;
 
     @Autowired
     public ChatServiceImpl(ChatSessionRepository chatSessionRepository,
@@ -153,8 +158,15 @@ public class ChatServiceImpl implements ChatService {
             chatSessionRepository.save(session);
         }
 
-        // 1. Retrieve grounded agriculture context from verified knowledge base
-        String verifiedContext = agricultureKnowledgeService.buildGroundedContext(request.getMessage(), language);
+        // 1. Retrieve grounded agriculture context (verified KB + weather + equipment/irrigation + disease safety)
+        String farmerDistrict = null;
+        if (farmerProfileRepository != null && user.getId() != null) {
+            farmerDistrict = farmerProfileRepository.findByUserId(user.getId())
+                    .map(FarmerProfile::getDistrict)
+                    .orElse(null);
+        }
+        String verifiedContext = agricultureKnowledgeService.buildGroundedContext(
+                request.getMessage(), language, farmerDistrict);
 
         // 2. Perform safety & responsible AI assessment
         SafetyAssessment safetyAssessment = agricultureSafetyService.evaluateQuery(request.getMessage(), language, verifiedContext);
@@ -252,24 +264,44 @@ public class ChatServiceImpl implements ChatService {
     }
 
     private String generateFallbackAdvisory(String userQuery, PreferredLanguage language, String verifiedContext) {
-        if (verifiedContext != null && !verifiedContext.trim().isEmpty()) {
+        String cleanedContext = sanitizeFallbackContext(verifiedContext);
+        if (!cleanedContext.isEmpty()) {
             if (language == PreferredLanguage.MR) {
-                return "शेतकरी मित्र, आमच्या प्रमाणित कृषी माहितीनुसार:\n\n" + verifiedContext +
-                        "\n\nटीप: अधिक मार्गदर्शनासाठी जवळच्या कृषी विज्ञान केंद्र (KVK) किंवा किसान कॉल सेंटर (1800-180-1551) शी संपर्क साधा.";
+                return "शेतकरी मित्र, उपलब्ध प्रमाणित कृषी माहितीनुसार खालील मार्गदर्शन उपयुक्त ठरू शकते:\n\n"
+                        + cleanedContext
+                        + "\n\nटीप: सध्या थेट AI सेवा उपलब्ध नसल्याने हा प्रमाणित संदर्भ सारांश दाखवला आहे. "
+                        + "अधिक मार्गदर्शनासाठी जवळच्या कृषी विज्ञान केंद्र (KVK) किंवा किसान कॉल सेंटर (1800-180-1551) शी संपर्क साधा.";
             } else if (language == PreferredLanguage.HI) {
-                return "किसान मित्र, हमारे सत्यापित कृषि डेटाबेस के अनुसार:\n\n" + verifiedContext +
-                        "\n\nनोट: अधिक जानकारी के लिए निकटतम कृषि विज्ञान केंद्र (KVK) या किसान कॉल सेंटर (1800-180-1551) से संपर्क करें।";
+                return "किसान मित्र, उपलब्ध सत्यापित कृषि जानकारी के अनुसार यह मार्गदर्शन उपयोगी हो सकता है:\n\n"
+                        + cleanedContext
+                        + "\n\nनोट: लाइव AI सेवा अस्थायी रूप से अनुपलब्ध होने के कारण यह सत्यापित सारांश दिखाया गया है। "
+                        + "अधिक जानकारी के लिए निकटतम कृषि विज्ञान केंद्र (KVK) या किसान कॉल सेंटर (1800-180-1551) से संपर्क करें।";
             } else {
-                return "Farmer Friend, based on verified agricultural guidance from our knowledge base:\n\n" + verifiedContext +
-                        "\n\nNote: For further assistance, contact your local Krishi Vigyan Kendra (KVK) or Kisan Call Center (1800-180-1551).";
+                return "Farmer Friend, the live AI assistant is temporarily unavailable, so here is verified guidance from our agricultural knowledge base:\n\n"
+                        + cleanedContext
+                        + "\n\nNote: For confirmation or chemical recommendations, consult your local Krishi Vigyan Kendra (KVK) or Kisan Call Center (1800-180-1551).";
             }
         }
         if (language == PreferredLanguage.MR) {
-            return "शेतकरी मित्र, तुमच्या प्रश्नासाठी (" + userQuery + ") आम्ही शिफारस करतो की स्थानिक कृषी तज्ज्ञ किंवा किसान कॉल सेंटर (1800-180-1551) शी संपर्क साधावा. कृपया शिफारस केलेल्या पीक संरक्षण आणि खत व्यवस्थापनाचे पालन करा.";
+            return "शेतकरी मित्र, तुमच्या प्रश्नासाठी (" + userQuery + ") सध्या थेट AI सेवा उपलब्ध नाही. कृपया शिफारस केलेली बीजोत्पादन व एकात्मिक कीड व्यवस्थापन पद्धती वापरा आणि अधिक सल्ल्यासाठी स्थानिक कृषी विज्ञान केंद्र (KVK) किंवा किसान कॉल सेंटर (1800-180-1551) शी संपर्क साधा.";
         } else if (language == PreferredLanguage.HI) {
-            return "किसान मित्र, आपके प्रश्न (" + userQuery + ") के लिए हम सलाह देते हैं कि आप स्थानीय कृषि विस्तार अधिकारी या किसान कॉल सेंटर (1800-180-1551) से संपर्क करें। कृपया अनुशंसित फसल सुरक्षा और उर्वरक पद्धतियों का पालन करें।";
+            return "किसान मित्र, आपके प्रश्न (" + userQuery + ") के लिए लाइव AI सेवा अभी उपलब्ध नहीं है। कृपया अनुशंसित एकीकृत फसल व कीट प्रबंधन अपनाएं और अधिक जानकारी के लिए स्थानीय कृषि विज्ञान केंद्र (KVK) या किसान कॉल सेंटर (1800-180-1551) से संपर्क करें।";
         } else {
-            return "Dear Farmer, regarding your query about \"" + userQuery + "\", we recommend consulting your nearest agricultural extension officer or calling the Kisan Call Center (Toll-Free: 1800-180-1551). Always follow recommended agronomic practices for pest management, fertilization, and irrigation.";
+            return "Dear Farmer, the live AI assistant is currently unavailable for your query (\"" + userQuery + "\"). Please consult your nearest Krishi Vigyan Kendra (KVK) or call the Kisan Call Center (1800-180-1551) and use our Crop Hub, Weather Alerts, and Disease Advisory tools.";
         }
+    }
+
+    private String sanitizeFallbackContext(String rawContext) {
+        if (rawContext == null || rawContext.trim().isEmpty()) {
+            return "";
+        }
+        return rawContext
+                .replace("=== VERIFIED AGRICULTURE KNOWLEDGE BASE ===", "")
+                .replace("The following information is retrieved directly from official, verified agricultural advisory records.", "")
+                .replace("=== LIVE WEATHER & FARMING PRECAUTION CONTEXT ===", "\n--- Weather Precaution ---")
+                .replace("=== EQUIPMENT & IRRIGATION ADVISORY SUMMARY ===", "\n--- Equipment & Irrigation ---")
+                .replace("=== DISEASE & PEST ADVISORY SAFETY PRINCIPLES ===", "\n--- Crop Protection Safety ---")
+                .replaceAll("Language of Record: [A-Z]+\\R?", "")
+                .trim();
     }
 }

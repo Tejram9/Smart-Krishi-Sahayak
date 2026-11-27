@@ -1287,4 +1287,31 @@
   border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
+/* Rural Smartphone / Low-Resolution Usability */
+@media (max-width: 768px) {
+  .weather-widget-card {
+    padding: 1rem;
+  }
+  .weather-temp-badge {
+    font-size: 1.65rem;
+  }
+  .module-grid {
+    grid-template-columns: 1fr !important;
+    gap: 1rem;
+  }
+  .chat-input-row {
+    gap: 0.4rem;
+  }
+  .btn-chat-send,
+  #chatScanLeafBtn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .modal-body .btn,
+  .modal-body .form-control,
+  .modal-body .form-select {
+    min-height: 44px;
+  }
+}
+
 

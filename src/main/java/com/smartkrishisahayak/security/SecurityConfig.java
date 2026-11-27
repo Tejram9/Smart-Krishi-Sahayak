@@ -131,7 +131,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/verify-reset-token",
                                 "/api/v1/auth/reset-password",
                                 "/api/v1/advisory/recommend-crops").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/ai/health", "/api/ai/health", "/api/v1/advisory/weather").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/ai/health", "/api/ai/health", "/api/v1/advisory/weather", "/api/v1/disease/status", "/api/disease/status").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/disease/images/**", "/api/disease/images/**").permitAll()
                         .requestMatchers("/", "/*.html", "/css/**", "/js/**", "/lang/**", "/assets/**", "/images/**", "/favicon.ico").permitAll()
                         

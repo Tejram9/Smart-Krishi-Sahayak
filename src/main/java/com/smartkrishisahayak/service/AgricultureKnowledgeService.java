@@ -23,6 +23,14 @@ public interface AgricultureKnowledgeService {
     String buildGroundedContext(String userQuery, PreferredLanguage preferredLanguage);
 
     /**
+     * Builds grounded agricultural context optionally enriched with live weather advisory,
+     * equipment/irrigation reference notes, and disease advisory highlights for the farmer's district.
+     */
+    default String buildGroundedContext(String userQuery, PreferredLanguage preferredLanguage, String farmerDistrict) {
+        return buildGroundedContext(userQuery, preferredLanguage);
+    }
+
+    /**
      * Identifies and retrieves relevant published verified agriculture content records.
      *
      * @param userQuery         the farmer's query

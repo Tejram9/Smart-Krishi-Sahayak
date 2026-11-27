@@ -1,11 +1,14 @@
 package com.smartkrishisahayak.service.impl;
 
+import com.smartkrishisahayak.dto.response.WeatherAdvisoryResponse;
 import com.smartkrishisahayak.entity.Crop;
 import com.smartkrishisahayak.entity.VerifiedAgricultureContent;
 import com.smartkrishisahayak.entity.enums.PreferredLanguage;
 import com.smartkrishisahayak.repository.CropRepository;
 import com.smartkrishisahayak.repository.VerifiedAgricultureContentRepository;
 import com.smartkrishisahayak.service.AgricultureKnowledgeService;
+import com.smartkrishisahayak.service.WeatherService;
+import com.smartkrishisahayak.util.IndianDistrictGeoLocator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +31,9 @@ public class AgricultureKnowledgeServiceImpl implements AgricultureKnowledgeServ
 
     private final CropRepository cropRepository;
     private final VerifiedAgricultureContentRepository contentRepository;
+
+    @Autowired(required = false)
+    private WeatherService weatherService;
 
     // Stem/Alias mapping for crops across English, Marathi, Hindi and common inflections
     private static final Map<String, List<String>> CROP_ALIASES = new HashMap<>();
@@ -65,9 +71,19 @@ public class AgricultureKnowledgeServiceImpl implements AgricultureKnowledgeServ
                 "बुवाई", "बीज", "बीजोपचार", "रोपाई", "दूरी"
         ));
         TOPIC_KEYWORDS.put("Irrigation", Arrays.asList(
-                "irrigation", "water", "drip", "watering", "moisture",
+                "irrigation", "water", "drip", "watering", "moisture", "sprinkler",
                 "पाणी", "सिंचन", "ठिबक", "ओलिताखाली", "पाण्याच्या पाळ्या", "नियोजन",
-                "सिंचाई", "पानी", "ड्रिप", "नमी"
+                "सिंचाई", "पानी", "ड्रिप", "नमी", "फव्वारा"
+        ));
+        TOPIC_KEYWORDS.put("Equipment", Arrays.asList(
+                "equipment", "machinery", "tractor", "sprayer", "rotavator", "tiller", "pump", "seed drill", "brush cutter",
+                "यंत्र", "अवजारे", "ट्रॅक्टर", "फवारणी पंप", "रोटाव्हेटर", "पेरणी यंत्र", "सौर पंप",
+                "उपकरण", "मशीन", "ट्रैक्टर", "स्प्रेयर", "पंप"
+        ));
+        TOPIC_KEYWORDS.put("Weather", Arrays.asList(
+                "weather", "rain", "rainfall", "wind", "humidity", "forecast", "temperature", "monsoon", "spray today",
+                "हवामान", "पाऊस", "वारा", "आर्द्रता", "तापमान", "अंदाज", "फवारणी कधी",
+                "मौसम", "बारिश", "हवा", "नमी", "तापमान", "पूर्वानुमान"
         ));
     }
 
@@ -81,35 +97,171 @@ public class AgricultureKnowledgeServiceImpl implements AgricultureKnowledgeServ
     @Override
     @Transactional(readOnly = true)
     public String buildGroundedContext(String userQuery, PreferredLanguage preferredLanguage) {
+        return buildGroundedContextInternal(userQuery, preferredLanguage, null, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String buildGroundedContext(String userQuery, PreferredLanguage preferredLanguage, String farmerDistrict) {
+        return buildGroundedContextInternal(userQuery, preferredLanguage, farmerDistrict, true);
+    }
+
+    private String buildGroundedContextInternal(String userQuery,
+                                                PreferredLanguage preferredLanguage,
+                                                String farmerDistrict,
+                                                boolean includePlatformModules) {
         if (userQuery == null || userQuery.trim().isEmpty()) {
             return null;
         }
 
         List<VerifiedAgricultureContent> relevantContent = findRelevantContent(userQuery, preferredLanguage);
-        if (relevantContent.isEmpty()) {
+        StringBuilder sb = new StringBuilder();
+
+        if (!relevantContent.isEmpty()) {
+            sb.append("=== VERIFIED AGRICULTURE KNOWLEDGE BASE ===\n");
+            sb.append("The following information is retrieved directly from official, verified agricultural advisory records.\n\n");
+
+            for (VerifiedAgricultureContent item : relevantContent) {
+                Crop crop = item.getCrop();
+                String cropName = crop != null
+                        ? String.format("%s (मराठी: %s, हिंदी: %s)", crop.getNameEn(), crop.getNameMr(), crop.getNameHi())
+                        : "General Agricultural Advisory";
+
+                sb.append("Crop: ").append(cropName).append("\n");
+                sb.append("Category: ").append(item.getCategory()).append("\n");
+                sb.append("Language of Record: ").append(item.getLanguage()).append("\n");
+                sb.append("Title: ").append(item.getTitle()).append("\n");
+                sb.append("Verified Guidance:\n").append(item.getContentBody().trim()).append("\n");
+                sb.append("----------------------------------------\n");
+            }
+        }
+
+        if (includePlatformModules) {
+            appendWeatherAdvisoryContext(sb, userQuery, preferredLanguage, farmerDistrict);
+            appendEquipmentAndIrrigationContext(sb, userQuery);
+            appendDiseaseAdvisoryContext(sb, userQuery);
+        }
+
+        String result = sb.toString().trim();
+        if (result.isEmpty()) {
             log.debug("No verified agriculture content found for query: '{}'", userQuery);
             return null;
         }
+        return result;
+    }
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("=== VERIFIED AGRICULTURE KNOWLEDGE BASE ===\n");
-        sb.append("The following information is retrieved directly from official, verified agricultural advisory records.\n\n");
+    private void appendWeatherAdvisoryContext(StringBuilder sb, String userQuery,
+                                              PreferredLanguage preferredLanguage, String farmerDistrict) {
+        if (weatherService == null) {
+            return;
+        }
+        String normalized = userQuery.toLowerCase();
+        boolean asksWeather = TOPIC_KEYWORDS.getOrDefault("Weather", Collections.emptyList())
+                .stream().anyMatch(kw -> normalized.contains(kw.toLowerCase()));
+        boolean asksSprayOrIrrigateTiming = normalized.contains("spray") || normalized.contains("irrigate")
+                || normalized.contains("फवारणी") || normalized.contains("सिंचन")
+                || normalized.contains("छिड़काव") || normalized.contains("सिंचाई");
 
-        for (VerifiedAgricultureContent item : relevantContent) {
-            Crop crop = item.getCrop();
-            String cropName = crop != null
-                    ? String.format("%s (मराठी: %s, हिंदी: %s)", crop.getNameEn(), crop.getNameMr(), crop.getNameHi())
-                    : "General Agricultural Advisory";
-
-            sb.append("Crop: ").append(cropName).append("\n");
-            sb.append("Category: ").append(item.getCategory()).append("\n");
-            sb.append("Language of Record: ").append(item.getLanguage()).append("\n");
-            sb.append("Title: ").append(item.getTitle()).append("\n");
-            sb.append("Verified Guidance:\n").append(item.getContentBody().trim()).append("\n");
-            sb.append("----------------------------------------\n");
+        if (!asksWeather && !asksSprayOrIrrigateTiming) {
+            return;
         }
 
-        return sb.toString().trim();
+        String district = detectDistrictInQuery(normalized);
+        if (district == null && farmerDistrict != null && !farmerDistrict.isBlank()) {
+            district = farmerDistrict.trim();
+        }
+        if (district == null) {
+            district = "Pune";
+        }
+
+        try {
+            String langCode = preferredLanguage != null ? preferredLanguage.name() : "EN";
+            WeatherAdvisoryResponse advisory = weatherService.getWeatherAdvisory(district, "Maharashtra", langCode);
+            if (advisory == null) {
+                return;
+            }
+            sb.append("\n=== LIVE WEATHER & FARMING PRECAUTION CONTEXT ===\n");
+            sb.append("Location: ").append(advisory.getLocation()).append(", Maharashtra\n");
+            if (advisory.isWeatherAvailable()) {
+                sb.append("Current Conditions: ")
+                        .append(advisory.getWeatherCondition())
+                        .append(" | Temp: ").append(advisory.getTempCelsius()).append("°C")
+                        .append(" | Humidity: ").append(advisory.getHumidityPercent()).append("%")
+                        .append(" | Wind: ").append(advisory.getWindSpeedKmh()).append(" km/h")
+                        .append(" | Precipitation: ").append(advisory.getPrecipitationMm()).append(" mm\n");
+                sb.append("General Precaution: ").append(advisory.getGeneralAdvisory()).append("\n");
+                if (advisory.getOperationAdvisories() != null && !advisory.getOperationAdvisories().isEmpty()) {
+                    for (WeatherAdvisoryResponse.OperationGuidance op : advisory.getOperationAdvisories()) {
+                        sb.append("- ").append(op.getOperationLabel())
+                                .append(" [").append(op.getStatus()).append("]: ")
+                                .append(op.getSummary()).append("\n");
+                    }
+                }
+            } else {
+                sb.append("Live Weather Status: Currently unavailable (").append(advisory.getUnavailableReason()).append("). ")
+                        .append("Do not invent temperature/rain values; advise farmer to inspect sky, wind, and local IMD alert.\n");
+            }
+        } catch (Exception ex) {
+            log.debug("Could not fetch weather context for chat: {}", ex.getMessage());
+        }
+    }
+
+    private String detectDistrictInQuery(String normalizedQuery) {
+        List<String> knownDistricts = Arrays.asList(
+                "pune", "nashik", "nagpur", "aurangabad", "chhatrapati sambhajinagar",
+                "kolhapur", "solapur", "amravati", "akola", "yavatmal", "nanded",
+                "latur", "jalgaon", "satara", "sangli", "ahmednagar", "ahilyanagar",
+                "parbhani", "hingoli", "wardha", "buldana", "shegaon", "washim", "beed",
+                "dhule", "jalna", "baramati", "pandharpur", "karad"
+        );
+        for (String d : knownDistricts) {
+            if (normalizedQuery.contains(d)) {
+                return Character.toUpperCase(d.charAt(0)) + d.substring(1);
+            }
+        }
+        return null;
+    }
+
+    private void appendEquipmentAndIrrigationContext(StringBuilder sb, String userQuery) {
+        String normalized = userQuery.toLowerCase();
+        boolean asksEquipment = TOPIC_KEYWORDS.getOrDefault("Equipment", Collections.emptyList())
+                .stream().anyMatch(kw -> normalized.contains(kw.toLowerCase()));
+        boolean asksIrrigation = TOPIC_KEYWORDS.getOrDefault("Irrigation", Collections.emptyList())
+                .stream().anyMatch(kw -> normalized.contains(kw.toLowerCase()));
+
+        if (!asksEquipment && !asksIrrigation) {
+            return;
+        }
+        sb.append("\n=== EQUIPMENT & IRRIGATION ADVISORY SUMMARY ===\n");
+        if (asksEquipment) {
+            sb.append("Machinery Guidance: For small & medium holdings (under 2 ha / 2-5 ha), compare custom hiring vs ownership before buying tractors/rotavators. ")
+                    .append("Keep knapsack/battery sprayers calibrated with hollow-cone nozzles, wear PPE/mask/gloves, clean nozzles after spraying, ")
+                    .append("check PTO shields and ROPS on tractor implements, and service air filters/oil per manual hours.\n");
+        }
+        if (asksIrrigation) {
+            sb.append("Irrigation & Water Conservation: Drip irrigation delivers root-zone moisture (saving 40-50% water vs flood irrigation) and reduces foliar humidity/fungal spread. ")
+                    .append("Schedule watering at critical crop growth stages (e.g. Cotton square/bolling, Soybean flowering/pod filling, Wheat CRI at 21 days, Gram pre-flowering & pod development). ")
+                    .append("Avoid over-irrigation on heavy black soils, pause irrigation before forecasted rain, flush drip laterals weekly, and irrigate early morning or evening.\n");
+        }
+    }
+
+    private void appendDiseaseAdvisoryContext(StringBuilder sb, String userQuery) {
+        String normalized = userQuery.toLowerCase();
+        boolean asksDiseaseOrPest = TOPIC_KEYWORDS.getOrDefault("Pest", Collections.emptyList())
+                .stream().anyMatch(kw -> normalized.contains(kw.toLowerCase()));
+        if (!asksDiseaseOrPest) {
+            return;
+        }
+        sb.append("\n=== DISEASE & PEST ADVISORY SAFETY PRINCIPLES ===\n");
+        if (normalized.contains("cotton") || normalized.contains("कापूस") || normalized.contains("कपास")) {
+            sb.append("Cotton Key Threats: Bacterial Blight (angular leaf spot), Grey Mildew (Dahiya), Leaf Curl (whitefly vector), Pink Bollworm. ")
+                    .append("Prioritize acid-delinted seed, sticky/pheromone traps, Trichoderma/Pseudomonas bio-control, and field sanitation.\n");
+        }
+        if (normalized.contains("soybean") || normalized.contains("सोयाबीन")) {
+            sb.append("Soybean Key Threats: Soybean Rust, Cercospora Leaf Spot, Girdle Beetle. ")
+                    .append("Prefer tolerant varieties (Phule Sangam KDS-726), 45 cm row spacing, destroy freshly wilted girdled twigs, and ensure plot drainage.\n");
+        }
+        sb.append("Chemical Safety Rule: Never guess or invent unverified chemical dosage/frequency. Refer to CIBRC label instructions and consult KVK / local Agriculture Extension Officer; also farmers can scan a leaf photo in Smart Disease Detection.\n");
     }
 
     @Override

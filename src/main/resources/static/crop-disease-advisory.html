@@ -413,51 +413,98 @@
       </div>
     </section>
 
-    <!-- TAB 3: AI IMAGE DIAGNOSTIC CONNECTOR -->
+    <!-- TAB 3: LIVE LEAF SCANNER & AI DIAGNOSTIC CONNECTOR -->
     <section id="tab-ai-connector" class="advisory-tab-content d-none">
       <div class="card p-4 rounded-4 shadow-sm border mb-4">
-        <div class="row align-items-center g-4">
-          <div class="col-12 col-lg-8">
-            <span class="badge bg-primary-subtle text-primary px-3 py-1 rounded-pill fw-semibold mb-2">
-              <i class="bi bi-cpu me-1"></i> Future AI Readiness Architecture
+        <div class="row align-items-start g-4">
+          <div class="col-12 col-lg-7">
+            <span class="badge bg-success-subtle text-success px-3 py-1 rounded-pill fw-semibold mb-2">
+              <i class="bi bi-camera-fill me-1"></i> Workflow A: Leaf Upload → Diagnosis → Advisory
             </span>
-            <h3 class="fw-bold text-dark mb-2" data-i18n="ai_connector_title">AI Vision Diagnostic Integration</h3>
+            <h3 class="fw-bold text-dark mb-2" data-i18n="ai_connector_title">Plant Leaf Image Diagnosis & Advisory Connector</h3>
             <p class="text-secondary mb-3" data-i18n="ai_connector_desc">
-              Smart Krishi Sahayak is architected so any computer vision / deep learning plant pathology model seamlessly plugs into the standardized advisory schema. The model passes a predicted disease class and confidence, and this advisory engine renders the verified ICAR/SAU package of practices without modifying the UI or backend.
+              Upload a clear leaf photograph to run image validation, color-space lesion preprocessing, and disease screening connected directly to the Crop Disease &amp; Pest Advisory guide. Confidence percentages are displayed only when an external trained vision model endpoint is active; otherwise, scans run in clearly labelled Demonstration Mode.
             </p>
 
-            <div class="p-3 rounded-3 bg-light border mb-3">
-              <label class="form-label fw-bold text-dark small" data-i18n="ai_select_sample_label">Select an AI Vision Model Diagnostic Simulation:</label>
+            <!-- Live Upload Form -->
+            <form id="advisoryLeafScanForm" class="p-3 rounded-3 bg-light border mb-3">
+              <div class="row g-3">
+                <div class="col-12 col-sm-6">
+                  <label class="form-label fw-bold text-dark small mb-1" for="advisoryLeafCrop">Crop</label>
+                  <select id="advisoryLeafCrop" class="form-select">
+                    <option value="Cotton">Cotton (कापूस)</option>
+                    <option value="Soybean">Soybean (सोयाबीन)</option>
+                    <option value="Tomato">Tomato (टोमॅटो)</option>
+                    <option value="Onion">Onion (कांदा)</option>
+                    <option value="Wheat">Wheat (गहू)</option>
+                    <option value="Pomegranate">Pomegranate (डाळिंब)</option>
+                    <option value="Sugarcane">Sugarcane (ऊस)</option>
+                    <option value="Rice">Rice (भात)</option>
+                  </select>
+                </div>
+                <div class="col-12 col-sm-6">
+                  <label class="form-label fw-bold text-dark small mb-1" for="advisoryLeafFile">Leaf Image (JPG/PNG/WEBP, max 5MB)</label>
+                  <input id="advisoryLeafFile" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" class="form-control">
+                </div>
+                <div class="col-12">
+                  <label class="form-label fw-bold text-dark small mb-1" for="advisoryLeafNotes">Visible Symptoms (Optional)</label>
+                  <input id="advisoryLeafNotes" type="text" class="form-control" placeholder="e.g. angular dark leaf spots, white powdery patch, leaf curl, yellowing">
+                </div>
+                <div class="col-12 d-flex flex-wrap gap-2 align-items-center">
+                  <button type="submit" id="btnRunAdvisoryLeafScan" class="btn btn-success fw-semibold">
+                    <i class="bi bi-search me-1"></i> Analyze Leaf &amp; Load Advisory
+                  </button>
+                  <a href="/farmer-dashboard.html#diseaseFileInput" class="btn btn-outline-success btn-sm">
+                    <i class="bi bi-clock-history me-1"></i> Full Scan History on Dashboard
+                  </a>
+                </div>
+              </div>
+              <div id="advisoryLeafScanResult" class="mt-3 d-none"></div>
+            </form>
+
+            <!-- Demonstration Sample Selector (No fabricated confidence numbers) -->
+            <div class="p-3 rounded-3 bg-white border mb-2">
+              <label class="form-label fw-bold text-dark small" data-i18n="ai_select_sample_label">Or Preview an Advisory Sample Workflow (Demonstration Mode — No ML Confidence):</label>
               <div class="row g-2 align-items-center">
                 <div class="col-12 col-sm-8">
                   <select id="aiSamplePredictorSelect" class="form-select">
-                    <option value="cotton_bollworm">Cotton: Pink Bollworm (94% Model Confidence)</option>
-                    <option value="soybean_rust">Soybean: Rust / Phakopsora (96% Model Confidence)</option>
-                    <option value="pomegranate_telya">Pomegranate: Bacterial Blight Telya (92% Model Confidence)</option>
-                    <option value="tomato_early_blight">Tomato: Early Blight Alternaria (95% Model Confidence)</option>
-                    <option value="onion_purple_blotch">Onion: Purple Blotch Karpa (91% Model Confidence)</option>
+                    <option value="cotton_bacterial_blight">Cotton: Bacterial Blight / Angular Leaf Spot (Demo Preview)</option>
+                    <option value="cotton_grey_mildew">Cotton: Grey Mildew / Dahiya (Demo Preview)</option>
+                    <option value="cotton_bollworm">Cotton: Pink Bollworm (Demo Preview)</option>
+                    <option value="soybean_rust">Soybean: Rust / Phakopsora (Demo Preview)</option>
+                    <option value="soybean_cercospora">Soybean: Cercospora Leaf Spot (Demo Preview)</option>
+                    <option value="pomegranate_telya">Pomegranate: Bacterial Blight Telya (Demo Preview)</option>
+                    <option value="tomato_early_blight">Tomato: Early Blight Alternaria (Demo Preview)</option>
+                    <option value="onion_purple_blotch">Onion: Purple Blotch Karpa (Demo Preview)</option>
                   </select>
                 </div>
                 <div class="col-12 col-sm-4">
-                  <button type="button" id="btnSimulateAiMatch" class="btn btn-primary w-100 fw-semibold">
-                    <i class="bi bi-play-circle me-1"></i> <span data-i18n="btn_run_ai_match">Simulate AI Result</span>
+                  <button type="button" id="btnSimulateAiMatch" class="btn btn-outline-primary w-100 fw-semibold">
+                    <i class="bi bi-play-circle me-1"></i> <span data-i18n="btn_run_ai_match">Preview Linked Advisory</span>
                   </button>
                 </div>
               </div>
             </div>
-
-            <div class="d-flex align-items-center gap-2">
-              <a href="/farmer-dashboard.html" class="btn btn-outline-success btn-sm">
-                <i class="bi bi-camera-fill me-1"></i> <span>Open Live Leaf Scanner on Dashboard</span>
-              </a>
-            </div>
           </div>
 
-          <div class="col-12 col-lg-4 text-center">
+          <div class="col-12 col-lg-5">
             <div class="p-4 bg-light rounded-4 border">
-              <i class="bi bi-bounding-box-circles text-success display-3"></i>
-              <h6 class="fw-bold text-dark mt-3 mb-1">Standardized Advisory Output</h6>
-              <p class="small text-muted mb-0">Every AI prediction links to ICAR citations, cultural controls, and CIBRC chemical regulations.</p>
+              <div class="d-flex align-items-center gap-2 mb-2">
+                <i class="bi bi-cpu text-success fs-3"></i>
+                <h6 class="fw-bold text-dark mb-0">Model &amp; Pipeline Status</h6>
+              </div>
+              <div id="diseaseModelStatusBox" class="small text-secondary mb-3">
+                Checking active plant pathology model configuration...
+              </div>
+              <div class="small text-dark fw-semibold mb-1">Report 6-Stage Diagnostic Pipeline:</div>
+              <ol class="small text-secondary ps-3 mb-0">
+                <li>Image acquisition (camera or gallery upload)</li>
+                <li>Preprocessing &amp; format validation</li>
+                <li>Color-space foliar &amp; lesion inspection</li>
+                <li>Feature extraction (RGB/HSB cues or external CNN)</li>
+                <li>Condition classification / demonstration advisory</li>
+                <li>ICAR / SAU Disease &amp; Pest Advisory linkage</li>
+              </ol>
             </div>
           </div>
         </div>
@@ -487,9 +534,17 @@
           <div id="modalAiNoticeBanner" class="mb-4 d-none"></div>
 
           <!-- Non-Definitive Decision Support Badge -->
-          <div class="alert alert-light border border-secondary-subtle p-2 mb-4 d-flex align-items-center gap-2 small text-secondary">
+          <div class="alert alert-light border border-secondary-subtle p-2 mb-3 d-flex align-items-center gap-2 small text-secondary">
             <i class="bi bi-info-circle text-primary fs-5"></i>
             <span><strong>Notice:</strong> This entry is based on verified university packages of practices and provides decision guidance. Verify with your local KVK for certified field confirmation.</span>
+          </div>
+
+          <!-- 0. Overview Description -->
+          <div id="modalDescriptionBox" class="mb-4 d-none">
+            <h6 class="fw-bold text-dark border-bottom pb-2 mb-2 d-flex align-items-center gap-2">
+              <i class="bi bi-file-text text-success"></i> <span>Condition Overview &amp; Crop Impact</span>
+            </h6>
+            <p id="modalAdvisoryDescription" class="small text-secondary mb-0"></p>
           </div>
 
           <!-- 1. Symptoms & Affected Parts -->
@@ -536,9 +591,14 @@
               <ul id="modalMgmtBioList" class="small text-secondary mb-0 ps-3"></ul>
             </div>
 
-            <div class="p-3 rounded-3 bg-warning-subtle border border-warning-subtle">
-              <div class="fw-bold text-dark small mb-1"><i class="bi bi-exclamation-triangle-fill text-warning me-1"></i> Chemical Threshold & CIBRC Caution Guidance:</div>
+            <div class="p-3 rounded-3 bg-warning-subtle border border-warning-subtle mb-3">
+              <div class="fw-bold text-dark small mb-1"><i class="bi bi-exclamation-triangle-fill text-warning me-1"></i> Chemical Threshold &amp; CIBRC Caution Guidance:</div>
               <p id="modalMgmtChemicalCaution" class="small text-secondary mb-0"></p>
+            </div>
+
+            <div class="p-3 rounded-3 bg-info-subtle border border-info-subtle">
+              <div class="fw-bold text-dark small mb-1"><i class="bi bi-droplet-fill text-primary me-1"></i> Irrigation &amp; Crop-Care Precautions:</div>
+              <p id="modalIrrigationPrecautions" class="small text-secondary mb-0"></p>
             </div>
           </div>
 

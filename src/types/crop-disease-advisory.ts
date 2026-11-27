@@ -33,6 +33,7 @@ export interface DiseasePestEntry {
   cropName: LocalizedText;
   name: LocalizedText;
   scientificName: string;
+  description?: LocalizedText;
   category: ProblemCategory;
   categoryLabel: LocalizedText;
   affectedParts: PlantPart[];
@@ -42,6 +43,7 @@ export interface DiseasePestEntry {
   typicalConditions: LocalizedText;
   prevention: LocalizedList;
   integratedManagement: IntegratedManagementPlan;
+  irrigationPrecautions?: LocalizedText;
   expertConsultationSigns: LocalizedList;
   safetyNotice: LocalizedText;
   authoritativeSource: AuthoritativeSource;
@@ -77,14 +79,14 @@ export interface GuidedMatchResult {
 export interface AiDiagnosticInput {
   predictedLabel: string;
   cropId: string;
-  confidenceScore: number;
+  confidenceScore?: number | null;
   detectedSymptoms?: string[];
   notes?: string;
 }
 
 export interface AiDiagnosticAdaptationResult {
   entry: DiseasePestEntry;
-  confidenceScore: number;
+  confidenceScore: number | null;
   isAiIdentified: boolean;
   matchConfidenceBadge: string;
   aiNotice: LocalizedText;

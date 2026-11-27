@@ -117,17 +117,36 @@
 
     <!-- Weather Advisory Banner -->
     <div id="weatherBannerCard" class="weather-widget-card mb-4" style="display: none;">
-      <div class="weather-header-row d-flex flex-wrap justify-content-between align-items-center mb-3">
+      <div class="weather-header-row d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
         <div>
           <h4 class="fw-bold mb-1"><i id="weatherMainIcon" class="bi bi-cloud-sun me-2 text-warning"></i> <span id="weatherLocation">Maharashtra</span> Weather & Climate Advisory</h4>
           <div class="d-flex flex-wrap gap-2 align-items-center">
             <span class="badge bg-light text-primary fw-semibold" id="weatherSeasonBadge">Current Season</span>
             <span class="badge bg-primary-subtle text-white small" id="weatherProviderBadge"><i class="bi bi-broadcast me-1"></i> Live Weather</span>
+            <select id="weatherDistrictSelect" class="form-select form-select-sm bg-white text-dark fw-semibold" style="width: auto; min-width: 155px;" aria-label="Select District for Weather">
+              <option value="PROFILE">My Profile District</option>
+              <option value="Pune">Pune</option>
+              <option value="Nashik">Nashik</option>
+              <option value="Nagpur">Nagpur</option>
+              <option value="Aurangabad">Chhatrapati Sambhajinagar</option>
+              <option value="Amravati">Amravati</option>
+              <option value="Akola">Akola</option>
+              <option value="Yavatmal">Yavatmal</option>
+              <option value="Latur">Latur</option>
+              <option value="Solapur">Solapur</option>
+              <option value="Kolhapur">Kolhapur</option>
+              <option value="Sangli">Sangli</option>
+              <option value="Satara">Satara</option>
+              <option value="Jalgaon">Jalgaon</option>
+              <option value="Buldana">Buldana</option>
+              <option value="Nanded">Nanded</option>
+              <option value="Parbhani">Parbhani</option>
+            </select>
           </div>
         </div>
         <div class="text-end mt-2 mt-md-0">
           <div class="weather-temp-badge fs-2 fw-bold" id="weatherTempBadge">--°C</div>
-          <div class="small fw-semibold text-light" id="weatherCondition">Clear & Sunny</div>
+          <div class="small fw-semibold text-light" id="weatherCondition">Checking live weather...</div>
         </div>
       </div>
 
@@ -159,10 +178,16 @@
         </div>
       </div>
 
+      <!-- 5-Operation Farming Precautions Strip -->
+      <div id="weatherOperationsStrip" class="d-flex flex-wrap gap-2 mb-3"></div>
+
+      <!-- Short-Range Forecast Strip -->
+      <div id="weatherForecastStrip" class="row g-2 mb-3"></div>
+
       <div class="weather-alert-box bg-white text-dark rounded p-3 shadow-sm d-flex flex-wrap justify-content-between align-items-center">
         <div class="flex-grow-1 pe-md-3 mb-2 mb-md-0">
           <div class="fw-bold text-primary mb-1"><i class="bi bi-info-circle me-1"></i> Agricultural Advisory:</div>
-          <p class="mb-0 small text-secondary" id="weatherGeneralAdvisory">Loading localized seasonal weather advisory...</p>
+          <p class="mb-0 small text-secondary" id="weatherGeneralAdvisory">Loading localized weather advisory...</p>
         </div>
         <div>
           <button id="btnBannerOpenWeatherModal" class="btn btn-sm btn-primary px-3 fw-semibold">
@@ -299,7 +324,24 @@
                 <option value="Rainfed">Rainfed / Low (पावसावर अवलंबून)</option>
               </select>
             </div>
-            <div class="col-12 text-end">
+            <div class="col-md-3 col-6">
+              <label class="form-label small fw-semibold">Temp (°C) <span class="text-muted">(Opt.)</span></label>
+              <input type="number" step="0.5" class="form-control form-control-sm" id="recTemp" placeholder="e.g. 29">
+            </div>
+            <div class="col-md-3 col-6">
+              <label class="form-label small fw-semibold">Humidity (%) <span class="text-muted">(Opt.)</span></label>
+              <input type="number" step="1" class="form-control form-control-sm" id="recHumidity" placeholder="e.g. 65">
+            </div>
+            <div class="col-md-3 col-6">
+              <label class="form-label small fw-semibold">Rainfall (mm) <span class="text-muted">(Opt.)</span></label>
+              <input type="number" step="10" class="form-control form-control-sm" id="recRainfall" placeholder="e.g. 650">
+            </div>
+            <div class="col-md-3 col-6">
+              <label class="form-label small fw-semibold">Soil pH <span class="text-muted">(Opt.)</span></label>
+              <input type="number" step="0.1" min="3.5" max="10" class="form-control form-control-sm" id="recPh" placeholder="e.g. 6.8">
+            </div>
+            <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <span class="small text-muted"><i class="bi bi-diagram-3 me-1"></i> Uses Rule-Based Agronomic Suitability Scoring</span>
               <button type="submit" id="btnRunRecommendation" class="btn btn-success px-4 fw-semibold">
                 <i class="bi bi-magic me-1"></i> Recommend Suitable Crops
               </button>
@@ -341,37 +383,43 @@
     <div class="modal-dialog modal-lg">
       <div class="modal-content">
         <div class="modal-header bg-danger text-white">
-          <h5 class="modal-title"><i class="bi bi-camera-fill me-2"></i> AI Plant Disease Diagnostic Center</h5>
+          <h5 class="modal-title"><i class="bi bi-camera-fill me-2"></i> Plant Disease Screening &amp; Advisory</h5>
           <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body p-4">
+          <div id="diseaseModelBanner" class="alert alert-light border small mb-3 py-2">
+            <i class="bi bi-info-circle text-primary me-1"></i> Loading plant disease diagnostic service status...
+          </div>
+          <div id="diseaseScanError" class="alert alert-danger small d-none mb-3"></div>
           <form id="diseaseScanForm" class="row g-3 mb-4">
             <div class="col-md-6">
               <label class="form-label fw-semibold">Target Crop / Plant *</label>
               <select class="form-select" id="diseaseCropSelect" required>
-                <option value="Tomato">Tomato (टोमॅटो / टमाटर)</option>
                 <option value="Cotton">Cotton (कापूस / कपास)</option>
-                <option value="Rice">Rice / Paddy (भात / धान)</option>
+                <option value="Soybean">Soybean (सोयाबीन)</option>
+                <option value="Tomato">Tomato (टोमॅटो / टमाटर)</option>
+                <option value="Onion">Onion (कांदा / प्याज)</option>
                 <option value="Wheat">Wheat (गहू / गेहूं)</option>
+                <option value="Rice">Rice / Paddy (भात / धान)</option>
+                <option value="Pomegranate">Pomegranate (डाळिंब / अनार)</option>
                 <option value="Potato">Potato (बटाटा / आलू)</option>
                 <option value="Grapes">Grapes (द्राक्षे / अंगूर)</option>
-                <option value="Soybean">Soybean (सोयाबीन)</option>
                 <option value="Sugarcane">Sugarcane (ऊस / गन्ना)</option>
                 <option value="General Crop">Other / General Crop</option>
               </select>
             </div>
             <div class="col-md-6">
               <label class="form-label fw-semibold">Visible Symptoms / Notes (Optional)</label>
-              <input type="text" class="form-control" id="diseaseNotes" placeholder="e.g. brown circular spots on leaf edges">
+              <input type="text" class="form-control" id="diseaseNotes" placeholder="e.g. angular spots, white mildew, yellowing">
             </div>
             
             <div class="col-12">
               <label class="form-label fw-semibold">Upload Affected Leaf Photo *</label>
               <div id="diseaseDropZone" class="border border-2 border-dashed rounded p-4 text-center bg-light" style="cursor: pointer;">
                 <i class="bi bi-cloud-arrow-up display-5 text-secondary"></i>
-                <p class="mt-2 mb-1 fw-semibold">Click to browse or drag & drop leaf image</p>
-                <p class="small text-muted mb-0">Supported formats: JPG, JPEG, PNG, WEBP (Max 10MB)</p>
-                <input type="file" id="diseaseFileInput" accept="image/jpeg,image/png,image/webp,image/jpg" class="d-none" required>
+                <p class="mt-2 mb-1 fw-semibold">Tap to take photo or upload leaf image</p>
+                <p class="small text-muted mb-0">Supported formats: JPG, JPEG, PNG, WEBP (Max 5MB)</p>
+                <input type="file" id="diseaseFileInput" accept="image/jpeg,image/png,image/webp,image/jpg" capture="environment" class="d-none" required>
               </div>
             </div>
 

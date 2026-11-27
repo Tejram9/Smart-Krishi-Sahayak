@@ -91,6 +91,16 @@ public class CropDataInitializer implements CommandLineRunner {
                 "बीटी कापसासाठी हेक्टरी १००:५०:५० किलो नत्र, स्फुरद व पालाश खतांची शिफारस आहे. पेरणीच्या वेळी संपूर्ण स्फुरद, पालाश व २०% नत्र द्यावे. उर्वरित नत्र पात्या लागताना आणि फुले उमलण्याच्या काळात विभागून द्यावे.",
                 "Fertilizer Management", PreferredLanguage.MR);
 
+        createContent(cotton, adminAuthor,
+                "Cotton Bacterial Blight & Grey Mildew Preventive Advisory",
+                "Use certified acid-delinted seeds, destroy previous cotton stubbles, avoid excess nitrogen, and maintain proper spacing for airflow. For biological protection, use recommended Trichoderma or Pseudomonas fluorescens seed/foliar practices. Consult KVK before any CIBRC-approved spray.",
+                "Pest & Disease Control", PreferredLanguage.EN);
+
+        createContent(cotton, adminAuthor,
+                "कापसावरील करपा (Bacterial Blight) व दहिया रोग व्यवस्थापन",
+                "प्रमाणित बियाणे वापरावे, मागील पिकाचे अवशेष नष्ट करावेत आणि नत्र खताचा अतिरिक्त वापर टाळावा. रोपांमध्ये खेळती हवा राहण्यासाठी शिफारशीत अंतर राखावे. रासायनिक फवारणीपूर्वी जवळच्या कृषी विज्ञान केंद्राचा (KVK) सल्ला घ्यावा.",
+                "Pest & Disease Control", PreferredLanguage.MR);
+
         // 2. Soybean
         Crop soybean = new Crop(
                 "Soybean", "सोयाबीन", "सोयाबीन",
@@ -115,6 +125,16 @@ public class CropDataInitializer implements CommandLineRunner {
                 "सोयाबीन बीजोपचार और बुवाई तकनीक",
                 "बुवाई से पहले प्रति किलो बीज को ५ ग्राम ट्राइकोडर्मा और २५ ग्राम राइजोबियम कल्चर से उपचारित करें। कतार से कतार की दूरी ४५ सेमी और गहराई ३-४ सेमी रखें।",
                 "Sowing & Seed Treatment", PreferredLanguage.HI);
+
+        createContent(soybean, adminAuthor,
+                "Soybean Rust & Girdle Beetle Advisory",
+                "Prefer rust-tolerant varieties (such as Phule Sangam KDS-726), maintain 45 cm row spacing and drainage, and destroy freshly wilted girdled shoots early. Consult local KVK for CIBRC-approved plant protection.",
+                "Pest & Disease Control", PreferredLanguage.EN);
+
+        createContent(soybean, adminAuthor,
+                "सोयाबीन तांबेरा व चक्री भुंगा व्यवस्थापन",
+                "फुले संगम (KDS-726) सारख्या सहनशील वाणांची निवड करावी, ४५ सेंमी अंतर आणि शेतात पाण्याचा निचरा राखावा. चक्री भुंग्याने कापलेल्या कोमजलेल्या फांद्या अळीसह काढून नष्ट कराव्यात.",
+                "Pest & Disease Control", PreferredLanguage.MR);
 
         // 3. Sugarcane
         Crop sugarcane = new Crop(
@@ -229,7 +249,22 @@ public class CropDataInitializer implements CommandLineRunner {
                 "Low (400-500 mm)",
                 "Nutritious drought-hardy traditional staple food grain suited for rainfed and dryland farming."
         );
-        cropRepository.save(jowar);
+        jowar = cropRepository.save(jowar);
+
+        createContent(jowar, adminAuthor,
+                "Jowar Shoot Fly & Moisture Conservation Advisory",
+                "Complete sowing early after monsoon onset (or timely Rabi sowing) to minimize Shoot Fly damage, maintain recommended 45x15 cm spacing, and provide protective irrigation at boot-leaf and grain-filling stages if dry spells occur.",
+                "Pest & Disease Control", PreferredLanguage.EN);
+
+        createContent(jowar, adminAuthor,
+                "ज्वारी खोडमाशी नियंत्रण आणि संरक्षित सिंचन",
+                "खोडमाशीचा प्रादुर्भाव टाळण्यासाठी पेरणी वेळेत पूर्ण करावी, ४५x१५ सेंमी अंतर राखावे व सेंद्रिय अच्छादनाने जमिनीतील ओलावा टिकवावा. पीक पोटरी अवस्था आणि दाणे भरण्याच्या वेळी ताण पडल्यास संरक्षित पाणी द्यावे.",
+                "Pest & Disease Control", PreferredLanguage.MR);
+
+        createContent(jowar, adminAuthor,
+                "ज्वार में तना मक्खी रोकथाम और सिंचाई प्रबंधन",
+                "तना मक्खी से बचाव के लिए समय पर बुवाई करें, ४५x१५ सेमी दूरी रखें और गभोट व दाने भरने की अवस्था में नमी की कमी होने पर हल्की सिंचाई दें।",
+                "Pest & Disease Control", PreferredLanguage.HI);
 
         // 9. Gram
         Crop gram = new Crop(
@@ -239,7 +274,22 @@ public class CropDataInitializer implements CommandLineRunner {
                 "Low (250-350 mm)",
                 "Vital pulse crop that enriches soil through atmospheric nitrogen fixation; popular varieties include Vijay and Digvijay."
         );
-        cropRepository.save(gram);
+        gram = cropRepository.save(gram);
+
+        createContent(gram, adminAuthor,
+                "Gram Wilt Prevention & Irrigation Schedule",
+                "Treat seed with Trichoderma bio-agent before sowing, avoid waterlogging, and adopt raised-bed drainage. Give light protective irrigation at pre-flowering (45 days) and pod development (65-70 days) stages; avoid excess watering.",
+                "Irrigation & Disease Prevention", PreferredLanguage.EN);
+
+        createContent(gram, adminAuthor,
+                "हरभरा मर रोग प्रतिबंध आणि पाणी नियोजन",
+                "पेरणीपूर्वी ट्रायकोडर्मा जैविक बीजप्रक्रिया करावी, शेतात पाणी साचू देऊ नये. हरभऱ्यास फक्त फुलोरा पूर्व (४५ दिवस) आणि घाटे भरताना (६५-७० दिवस) हलके संरक्षित पाणी द्यावे.",
+                "Irrigation & Disease Prevention", PreferredLanguage.MR);
+
+        createContent(gram, adminAuthor,
+                "चना उकठा (विल्ट) रोकथाम और सिंचाई सलाह",
+                "बुवाई से पहले ट्राइकोडर्मा से बीजोपचार करें और जलभराव से बचें। चने में फूल आने से पहले और फली भरते समय ही हल्की सिंचाई करें।",
+                "Irrigation & Disease Prevention", PreferredLanguage.HI);
 
         // 10. Tomato
         Crop tomato = new Crop(
@@ -249,7 +299,22 @@ public class CropDataInitializer implements CommandLineRunner {
                 "Medium (600-800 mm)",
                 "Widely consumed vegetable cultivated round the year across Nashik, Pune, and Satara districts."
         );
-        cropRepository.save(tomato);
+        tomato = cropRepository.save(tomato);
+
+        createContent(tomato, adminAuthor,
+                "Tomato Early Blight & Leaf Curl Management",
+                "Use raised beds with drip irrigation to keep foliage dry, stake vines for ventilation, install yellow sticky traps in nursery and main field for whiteflies, and prune diseased lower leaves. Consult KVK before any CIBRC-approved spray.",
+                "Pest & Disease Control", PreferredLanguage.EN);
+
+        createContent(tomato, adminAuthor,
+                "टोमॅटो करपा आणि पर्णगुच्छ (Leaf Curl) व्यवस्थापन",
+                "पाने कोरडी राहण्यासाठी गादीवाफा व ठिबक सिंचन वापरावे, पिकाला आधार (स्टॅकिंग) द्यावा व पांढऱ्या माशीसाठी पिवळे चिकट सापळे लावावेत. खालची रोगट पाने काढून नष्ट करावीत व केव्हीके (KVK) सल्ल्यानेच फवारणी करावी.",
+                "Pest & Disease Control", PreferredLanguage.MR);
+
+        createContent(tomato, adminAuthor,
+                "टमाटर अगेती झुलसा और पत्ती मोड़क प्रबंधन",
+                "पत्तों को सूखा रखने के लिए ड्रिप सिंचाई और मल्चिंग अपनाएं, पौधों को सहारा दें और सफेद मक्खी के लिए पीले चिपचिपे ट्रैप लगाएं। किसी भी रासायनिक छिड़काव से पहले स्थानीय कृषि केंद्र से सलाह लें।",
+                "Pest & Disease Control", PreferredLanguage.HI);
 
         log.info("Successfully seeded 10 crops and associated verified agricultural advisories.");
     }

@@ -431,14 +431,14 @@
     <!-- Recommendation Engine Section -->
     <div id="cropRecommendationSection" style="display: none;">
       <div class="rec-card-engine">
-        <div class="d-flex align-items-center gap-2 mb-3">
+        <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
           <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded">
-            <i class="bi bi-cpu"></i> AI & Agronomic Decision Support
+            <i class="bi bi-diagram-3"></i> Documented Rule-Based Agronomic Engine
           </span>
-          <span class="text-muted small">Soil-Aware & Seasonal Crop Match Engine</span>
+          <span class="text-muted small">Evaluates Season, Soil Type, Water Supply, District, Climate &amp; Optional Soil NPK/pH</span>
         </div>
         <h4 class="fw-bold text-dark mb-1">Recommend Suitable Crops For Your Farm</h4>
-        <p class="text-muted mb-4">Select your target sowing season, soil classification, and water resources to get precision agricultural recommendations ranked by suitability score.</p>
+        <p class="text-muted mb-4">Enter your sowing season, soil, water availability, and optional local climate or soil-test parameters to receive transparent agronomic crop suitability matches and crop-care guidance.</p>
 
         <form id="standaloneRecForm" class="row g-3">
           <div class="col-12 col-md-3">
@@ -468,15 +468,65 @@
           </div>
           <div class="col-12 col-md-3">
             <label class="form-label fw-semibold text-dark">District / Region</label>
-            <input type="text" class="form-control form-select-custom" id="standaloneRecDistrict" placeholder="e.g. Pune, Nashik, Nagpur" value="">
+            <input type="text" class="form-control form-select-custom" id="standaloneRecDistrict" list="maharashtraDistricts" placeholder="e.g. Pune, Akola, Nashik" value="">
+            <datalist id="maharashtraDistricts">
+              <option value="Pune">
+              <option value="Nashik">
+              <option value="Nagpur">
+              <option value="Amravati">
+              <option value="Akola">
+              <option value="Yavatmal">
+              <option value="Buldana">
+              <option value="Latur">
+              <option value="Nanded">
+              <option value="Aurangabad">
+              <option value="Solapur">
+              <option value="Kolhapur">
+              <option value="Sangli">
+              <option value="Satara">
+              <option value="Jalgaon">
+              <option value="Parbhani">
+            </datalist>
           </div>
-          <div class="col-12 text-end mt-3">
+
+          <!-- Optional Climate & Soil Health Parameters -->
+          <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold text-secondary">Temp (°C) <span class="text-muted">(Opt.)</span></label>
+            <input type="number" step="0.5" class="form-control form-control-sm" id="standaloneRecTemp" placeholder="e.g. 28">
+          </div>
+          <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold text-secondary">Humidity (%) <span class="text-muted">(Opt.)</span></label>
+            <input type="number" step="1" min="0" max="100" class="form-control form-control-sm" id="standaloneRecHumidity" placeholder="e.g. 68">
+          </div>
+          <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold text-secondary">Rainfall (mm) <span class="text-muted">(Opt.)</span></label>
+            <input type="number" step="10" min="0" class="form-control form-control-sm" id="standaloneRecRainfall" placeholder="e.g. 700">
+          </div>
+          <div class="col-6 col-md-2">
+            <label class="form-label small fw-semibold text-secondary">Soil pH <span class="text-muted">(Opt.)</span></label>
+            <input type="number" step="0.1" min="3.5" max="10" class="form-control form-control-sm" id="standaloneRecPh" placeholder="e.g. 6.8">
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label small fw-semibold text-secondary">Soil Test NPK (kg/ha) <span class="text-muted">(Optional)</span></label>
+            <div class="input-group input-group-sm">
+              <input type="number" min="0" class="form-control" id="standaloneRecN" placeholder="N" aria-label="Nitrogen kg/ha">
+              <input type="number" min="0" class="form-control" id="standaloneRecP" placeholder="P" aria-label="Phosphorus kg/ha">
+              <input type="number" min="0" class="form-control" id="standaloneRecK" placeholder="K" aria-label="Potassium kg/ha">
+            </div>
+          </div>
+
+          <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+            <button type="button" id="btnPrefillDistrictWeather" class="btn btn-outline-primary btn-sm">
+              <i class="bi bi-cloud-download me-1"></i> Auto-Fill District Climate from Weather API
+            </button>
             <button type="submit" id="btnRunStandaloneRec" class="btn btn-custom-primary px-4 py-2">
               <i class="bi bi-stars me-1"></i> Recommend Suitable Crops
             </button>
           </div>
         </form>
       </div>
+
+      <div id="standaloneRecMetaBanner" class="alert alert-light border small mb-4 d-none"></div>
 
       <!-- Recommendation Results Loading State -->
       <div id="standaloneRecLoading" class="state-container" style="display: none;">

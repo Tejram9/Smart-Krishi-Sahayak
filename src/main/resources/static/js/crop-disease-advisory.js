@@ -91,6 +91,23 @@ const CropDiseaseAdvisoryApp = (() => {
     window.addEventListener('hashchange', handleHashNavigation);
 
     renderAll();
+    handleQueryParamEntry();
+  }
+
+  function handleQueryParamEntry() {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const entryId = params.get('entry');
+      if (entryId && dataModule && dataModule.getAdvisoryById(entryId)) {
+        const isDemo = params.get('demo') === '1';
+        const adapted = isDemo
+          ? dataModule.adaptAiDiagnosticResult({ predictedLabel: entryId, cropId: '', confidenceScore: null })
+          : null;
+        openAdvisoryModal(entryId, adapted);
+      }
+    } catch (e) {
+      // Ignore malformed URL parameters
+    }
   }
 
   function setupAuthNav() {
@@ -664,16 +681,18 @@ const CropDiseaseAdvisoryApp = (() => {
       modalCropBadge.textContent = getLocalizedText(entry.cropName);
     }
 
-    // AI Notice Banner
+    // AI / Demonstration Notice Banner
     const aiBanner = document.getElementById('modalAiNoticeBanner');
     if (aiBanner) {
-      if (aiPayload && aiPayload.isAiIdentified) {
+      if (aiPayload && (aiPayload.isAiIdentified || aiPayload.aiNotice)) {
+        const alertClass = aiPayload.isAiIdentified ? 'alert-info border-info-subtle' : 'alert-warning border-warning-subtle';
+        const iconClass = aiPayload.isAiIdentified ? 'bi-robot text-primary' : 'bi-info-circle-fill text-warning';
         aiBanner.classList.remove('d-none');
         aiBanner.innerHTML = `
-          <div class="alert alert-info border border-info-subtle mb-0 d-flex align-items-center gap-3">
-            <i class="bi bi-robot fs-2 text-primary"></i>
+          <div class="alert ${alertClass} border mb-0 d-flex align-items-center gap-3">
+            <i class="bi ${iconClass} fs-2"></i>
             <div>
-              <div class="fw-bold mb-1">${escapeHtml(aiPayload.matchConfidenceBadge || 'AI Diagnostic Match')}</div>
+              <div class="fw-bold mb-1">${escapeHtml(aiPayload.matchConfidenceBadge || 'Advisory Context')}</div>
               <div class="small">${escapeHtml(getLocalizedText(aiPayload.aiNotice))}</div>
             </div>
           </div>
@@ -681,6 +700,16 @@ const CropDiseaseAdvisoryApp = (() => {
       } else {
         aiBanner.classList.add('d-none');
       }
+    }
+
+    // Condition Overview Description
+    const descBox = document.getElementById('modalDescriptionBox');
+    const descEl = document.getElementById('modalAdvisoryDescription');
+    if (descBox && descEl) {
+      const explicitDesc = entry.description ? getLocalizedText(entry.description) : '';
+      const fallbackDesc = `${getLocalizedText(entry.name)} (${entry.scientificName || ''}) affecting ${getLocalizedText(entry.cropName)}. ${getLocalizedText(entry.typicalConditions)}`;
+      descEl.textContent = explicitDesc || fallbackDesc;
+      descBox.classList.remove('d-none');
     }
 
     // Symptoms List
@@ -727,6 +756,19 @@ const CropDiseaseAdvisoryApp = (() => {
     const chemicalCautionEl = document.getElementById('modalMgmtChemicalCaution');
     if (chemicalCautionEl && entry.integratedManagement && entry.integratedManagement.chemicalCautionGuidance) {
       chemicalCautionEl.textContent = getLocalizedText(entry.integratedManagement.chemicalCautionGuidance);
+    }
+
+    // Irrigation & Crop-Care Precautions
+    const irrigationEl = document.getElementById('modalIrrigationPrecautions');
+    if (irrigationEl) {
+      const explicitIrr = entry.irrigationPrecautions ? getLocalizedText(entry.irrigationPrecautions) : '';
+      const lang = getLang().toLowerCase();
+      const defaultIrr = lang === 'mr'
+        ? 'वाफसा स्थिती राखावी, शेतात पाणी साचू देऊ नये आणि दमट हवामानात पानांवरून सिंचन (स्प्रिंकलर) टाळून शक्यतो ठिबक सिंचनाचा वापर करावा.'
+        : (lang === 'hi'
+          ? 'खेत में जलभराव न होने दें और नमी वाले मौसम में ऊपर से सिंचाई के बजाय जड़ क्षेत्र में ड्रिप या हल्की सिंचाई अपनाएं।'
+          : 'Maintain proper field drainage without waterlogging, avoid evening overhead wetting during humid weather, and irrigate gently at the root zone.');
+      irrigationEl.textContent = explicitIrr || defaultIrr;
     }
 
     // Warning signs requiring expert consultation
@@ -781,6 +823,119 @@ const CropDiseaseAdvisoryApp = (() => {
         simulateAiDiagnosis(val);
       });
     }
+
+    loadDiseaseModelStatus();
+    setupLeafScanForm();
+  }
+
+  async function loadDiseaseModelStatus() {
+    const box = document.getElementById('diseaseModelStatusBox');
+    if (!box) return;
+    try {
+      const baseUrl = (typeof CONFIG !== 'undefined' && CONFIG.API_BASE_URL) ? CONFIG.API_BASE_URL : '/api/v1';
+      const resp = await fetch(`${baseUrl}/disease/status`);
+      if (!resp.ok) throw new Error('Status check unavailable');
+      const json = await resp.json();
+      const data = json && json.data ? json.data : {};
+      const badge = data.trainedModelActive
+        ? '<span class="badge bg-success mb-2"><i class="bi bi-check-circle me-1"></i>Trained Vision Model Active</span>'
+        : '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle mb-2"><i class="bi bi-info-circle me-1"></i>Demonstration Mode Active (No Trained CNN/MobileNet Connected)</span>';
+      box.innerHTML = `${badge}<div class="mb-0">${escapeHtml(data.note || '')}</div>`;
+    } catch (e) {
+      box.innerHTML = '<span class="badge bg-secondary-subtle text-secondary mb-1">Offline / Static Mode</span><div>Connect to the backend server to run live leaf image screening.</div>';
+    }
+  }
+
+  function setupLeafScanForm() {
+    const form = document.getElementById('advisoryLeafScanForm');
+    const fileInput = document.getElementById('advisoryLeafFile');
+    const cropSelect = document.getElementById('advisoryLeafCrop');
+    const notesInput = document.getElementById('advisoryLeafNotes');
+    const resultEl = document.getElementById('advisoryLeafScanResult');
+    const submitBtn = document.getElementById('btnRunAdvisoryLeafScan');
+    if (!form) return;
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!resultEl) return;
+
+      const token = (typeof Auth !== 'undefined' && Auth.getToken) ? Auth.getToken() : null;
+      if (!token) {
+        resultEl.classList.remove('d-none');
+        resultEl.innerHTML = `
+          <div class="alert alert-warning mb-0 small">
+            <strong>Sign in required for image upload:</strong> To upload leaf photos and save diagnosis history securely, please <a href="/login.html" class="fw-bold text-dark">login as a farmer</a>, or use the Symptom Matcher / Demonstration Preview below without signing in.
+          </div>`;
+        return;
+      }
+
+      const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+      if (!file) {
+        resultEl.classList.remove('d-none');
+        resultEl.innerHTML = '<div class="alert alert-danger mb-0 small">Please choose or capture a JPG, PNG, or WEBP leaf image first.</div>';
+        return;
+      }
+
+      if (file.size > 5 * 1024 * 1024) {
+        resultEl.classList.remove('d-none');
+        resultEl.innerHTML = '<div class="alert alert-danger mb-0 small">Image file is larger than 5MB. Please compress or retake the photo.</div>';
+        return;
+      }
+
+      const origHtml = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Analyzing...';
+      }
+
+      try {
+        const fd = new FormData();
+        fd.append('image', file);
+        fd.append('cropName', cropSelect ? cropSelect.value : '');
+        fd.append('notes', notesInput ? notesInput.value.trim() : '');
+
+        const baseUrl = (typeof CONFIG !== 'undefined' && CONFIG.API_BASE_URL) ? CONFIG.API_BASE_URL : '/api/v1';
+        const resp = await fetch(`${baseUrl}/disease/detect`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` },
+          body: fd
+        });
+        const payload = await resp.json();
+        if (!resp.ok || !payload.success) {
+          throw new Error(payload.message || 'Leaf upload analysis failed');
+        }
+        const d = payload.data || {};
+        const confBadge = (d.trainedModelActive && d.confidence != null)
+          ? `<span class="badge bg-info text-dark">${Math.round(d.confidence)}% Confidence</span>`
+          : '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Demonstration Mode (No ML Score)</span>';
+
+        const advisoryBtn = d.advisoryEntryId && dataModule && dataModule.getAdvisoryById(d.advisoryEntryId)
+          ? `<button type="button" class="btn btn-sm btn-success mt-2 fw-semibold" onclick="CropDiseaseAdvisoryApp.openAdvisoryModal('${escapeHtml(d.advisoryEntryId)}')"><i class="bi bi-journal-medical me-1"></i> Open Full ICAR/KVK Advisory</button>`
+          : '';
+
+        resultEl.classList.remove('d-none');
+        resultEl.innerHTML = `
+          <div class="alert alert-light border border-success-subtle mb-0">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+              <strong class="text-dark fs-6">${escapeHtml(d.diseaseName || 'Result')}</strong>
+              ${confBadge}
+            </div>
+            <div class="small text-secondary mb-1"><strong>Observation:</strong> ${escapeHtml(d.symptoms || '')}</div>
+            ${d.imageAnalysisSummary ? `<div class="small text-muted mb-1"><i class="bi bi-eye me-1"></i>${escapeHtml(d.imageAnalysisSummary)}</div>` : ''}
+            <div class="small text-secondary mb-1"><strong>Preventive &amp; Biological Care:</strong> ${escapeHtml(d.organicRemedies || '')}</div>
+            <div class="small text-muted mb-1"><strong>CIBRC &amp; Expert Precaution:</strong> ${escapeHtml(d.chemicalRemedies || '')}</div>
+            ${advisoryBtn}
+          </div>`;
+      } catch (err) {
+        resultEl.classList.remove('d-none');
+        resultEl.innerHTML = `<div class="alert alert-danger mb-0 small">${escapeHtml(err.message || 'Unable to process image right now.')}</div>`;
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = origHtml;
+        }
+      }
+    });
   }
 
   function simulateAiDiagnosis(sampleKey) {
@@ -789,49 +944,60 @@ const CropDiseaseAdvisoryApp = (() => {
     let payload = null;
 
     switch (sampleKey) {
+      case 'cotton_bacterial_blight':
+        payload = {
+          predictedLabel: 'cotton-bacterial-blight',
+          cropId: 'cotton',
+          confidenceScore: null
+        };
+        break;
+      case 'cotton_grey_mildew':
+        payload = {
+          predictedLabel: 'cotton-grey-mildew',
+          cropId: 'cotton',
+          confidenceScore: null
+        };
+        break;
       case 'cotton_bollworm':
         payload = {
           predictedLabel: 'cotton_pink_bollworm',
           cropId: 'cotton',
-          confidenceScore: 0.94,
-          detectedSymptoms: ['punctured green boll', 'stained lint'],
-          notes: 'AI Model detected exit holes and early locule damage in cotton green bolls.'
+          confidenceScore: null
         };
         break;
       case 'soybean_rust':
         payload = {
           predictedLabel: 'soybean_rust',
           cropId: 'soybean',
-          confidenceScore: 0.96,
-          detectedSymptoms: ['pustules on lower leaf', 'reddish brown spores'],
-          notes: 'AI Model identified volcanic-shaped pustules on lower leaf surface.'
+          confidenceScore: null
+        };
+        break;
+      case 'soybean_cercospora':
+        payload = {
+          predictedLabel: 'soybean-cercospora-leaf-spot',
+          cropId: 'soybean',
+          confidenceScore: null
         };
         break;
       case 'pomegranate_telya':
         payload = {
           predictedLabel: 'pomegranate_bacterial_blight',
           cropId: 'pomegranate',
-          confidenceScore: 0.92,
-          detectedSymptoms: ['oily black spots', 'rind cracking'],
-          notes: 'AI Model recognized L-shaped dark lesions on pomegranate rind.'
+          confidenceScore: null
         };
         break;
       case 'tomato_early_blight':
         payload = {
           predictedLabel: 'tomato_early_blight',
           cropId: 'tomato',
-          confidenceScore: 0.95,
-          detectedSymptoms: ['target board rings', 'chlorotic yellow halo'],
-          notes: 'AI Model classified concentric target board lesions on lower tomato leaves.'
+          confidenceScore: null
         };
         break;
       default:
         payload = {
           predictedLabel: 'onion_purple_blotch',
           cropId: 'onion',
-          confidenceScore: 0.91,
-          detectedSymptoms: ['purple sunken lesion', 'chlorotic leaf margin'],
-          notes: 'AI Model detected purple lesions on onion foliage.'
+          confidenceScore: null
         };
     }
 

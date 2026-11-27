@@ -4,6 +4,7 @@ import com.smartkrishisahayak.dto.response.ApiResponse;
 import com.smartkrishisahayak.dto.response.DiseaseDetectionResponse;
 import com.smartkrishisahayak.security.UserPrincipal;
 import com.smartkrishisahayak.service.DiseaseDetectionService;
+import com.smartkrishisahayak.service.DiseasePredictionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +20,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping
@@ -28,10 +31,30 @@ public class DiseaseDetectionController {
     private static final Logger log = LoggerFactory.getLogger(DiseaseDetectionController.class);
 
     private final DiseaseDetectionService diseaseDetectionService;
+    private final DiseasePredictionService diseasePredictionService;
 
     @Autowired
-    public DiseaseDetectionController(DiseaseDetectionService diseaseDetectionService) {
+    public DiseaseDetectionController(DiseaseDetectionService diseaseDetectionService,
+                                      DiseasePredictionService diseasePredictionService) {
         this.diseaseDetectionService = diseaseDetectionService;
+        this.diseasePredictionService = diseasePredictionService;
+    }
+
+    /**
+     * Public status endpoint indicating whether a trained vision model is active or Demonstration Mode is active.
+     */
+    @GetMapping({"/api/v1/disease/status", "/api/disease/status"})
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getModelStatus() {
+        boolean active = diseasePredictionService.isTrainedModelActive();
+        Map<String, Object> status = new LinkedHashMap<>();
+        status.put("trainedModelActive", active);
+        status.put("demonstrationMode", !active);
+        status.put("providerName", diseasePredictionService.getProviderName());
+        status.put("requiredEnvVars", List.of("DISEASE_MODEL_ENABLED", "DISEASE_MODEL_API_URL"));
+        status.put("note", active
+                ? "External plant pathology inference service is configured."
+                : "No trained CNN/MobileNet model is currently configured. Running in Demonstration & Symptom-Guided Advisory Mode.");
+        return ResponseEntity.ok(ApiResponse.success("Disease detection model status retrieved.", status));
     }
 
     /**

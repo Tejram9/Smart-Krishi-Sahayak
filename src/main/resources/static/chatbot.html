@@ -109,6 +109,9 @@
       <footer class="chat-input-wrapper">
         <form id="chatForm" class="d-flex flex-column gap-2" onsubmit="return false;">
           <div class="chat-input-row">
+            <button id="chatScanLeafBtn" class="btn btn-outline-success btn-sm flex-shrink-0" type="button" aria-label="Upload Leaf Image for Disease Check" title="Scan Leaf Photo">
+              <i class="bi bi-camera-fill"></i>
+            </button>
             <textarea
               id="messageInput"
               class="chat-textarea"
@@ -132,6 +135,47 @@
       </footer>
     </main>
 
+  </div>
+
+  <!-- Quick Leaf Image Screening Modal in Assistant -->
+  <div class="modal fade" id="chatLeafScanModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content rounded-4 border-0 shadow">
+        <div class="modal-header bg-success text-white">
+          <h6 class="modal-title fw-bold"><i class="bi bi-camera-fill me-2"></i> Leaf Disease Screening in Assistant</h6>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <form id="chatLeafScanForm" class="modal-body">
+          <div class="mb-3">
+            <label for="chatLeafCropSelect" class="form-label small fw-bold">Select Crop</label>
+            <select id="chatLeafCropSelect" class="form-select">
+              <option value="Cotton">Cotton (कापूस / कपास)</option>
+              <option value="Soybean">Soybean (सोयाबीन)</option>
+              <option value="Tomato">Tomato (टोमॅटो / टमाटर)</option>
+              <option value="Onion">Onion (कांदा / प्याज)</option>
+              <option value="Wheat">Wheat (गहू / गेहूं)</option>
+              <option value="Pomegranate">Pomegranate (डाळिंब / अनार)</option>
+              <option value="Sugarcane">Sugarcane (ऊस / गन्ना)</option>
+              <option value="Rice">Rice (भात / धान)</option>
+            </select>
+          </div>
+          <div class="mb-3">
+            <label for="chatLeafFileInput" class="form-label small fw-bold">Leaf Image (JPG, PNG, WEBP, max 5MB)</label>
+            <input id="chatLeafFileInput" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" class="form-control" required>
+          </div>
+          <div class="mb-3">
+            <label for="chatLeafNotesInput" class="form-label small fw-bold">Symptoms (Optional)</label>
+            <input id="chatLeafNotesInput" type="text" class="form-control" placeholder="e.g. brown leaf spots, powdery white coating, curling">
+          </div>
+          <div id="chatLeafScanError" class="alert alert-danger small d-none py-2"></div>
+          <div class="text-end">
+            <button type="submit" id="btnChatLeafSubmit" class="btn btn-success fw-semibold">
+              <i class="bi bi-search me-1"></i> Analyze Leaf Photo
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
   </div>
 
   <!-- Scripts -->

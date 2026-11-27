@@ -80,7 +80,10 @@ class DiseaseDetectionControllerTest {
                 .andExpect(jsonPath("$.data.id", notNullValue()))
                 .andExpect(jsonPath("$.data.cropName", is("Tomato")))
                 .andExpect(jsonPath("$.data.diseaseName", notNullValue()))
-                .andExpect(jsonPath("$.data.confidence", greaterThan(80.0)))
+                .andExpect(jsonPath("$.data.confidence").doesNotExist())
+                .andExpect(jsonPath("$.data.demonstrationMode", is(true)))
+                .andExpect(jsonPath("$.data.trainedModelActive", is(false)))
+                .andExpect(jsonPath("$.data.advisoryEntryId", is("tomato-early-blight")))
                 .andExpect(jsonPath("$.data.severity", notNullValue()))
                 .andExpect(jsonPath("$.data.symptoms", notNullValue()))
                 .andExpect(jsonPath("$.data.organicRemedies", notNullValue()))
@@ -193,5 +196,17 @@ class DiseaseDetectionControllerTest {
         mockMvc.perform(get("/api/v1/disease/images/" + fileName))
                 .andExpect(status().isOk())
                 .andExpect(header().exists("Content-Disposition"));
+    }
+
+    @Test
+    @DisplayName("Public disease model status endpoint reports active mode honestly")
+    void testDiseaseModelStatusEndpoint() throws Exception {
+        mockMvc.perform(get("/api/v1/disease/status"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success", is(true)))
+                .andExpect(jsonPath("$.data.trainedModelActive", is(false)))
+                .andExpect(jsonPath("$.data.demonstrationMode", is(true)))
+                .andExpect(jsonPath("$.data.requiredEnvVars", not(empty())))
+                .andExpect(jsonPath("$.data.note", notNullValue()));
     }
 }

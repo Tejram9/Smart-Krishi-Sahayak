@@ -135,6 +135,99 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Load initial sessions
     loadSessions();
+    setupChatLeafScan();
+  }
+
+  function setupChatLeafScan() {
+    const scanBtn = document.getElementById('chatScanLeafBtn');
+    const modalEl = document.getElementById('chatLeafScanModal');
+    const scanForm = document.getElementById('chatLeafScanForm');
+    const fileInput = document.getElementById('chatLeafFileInput');
+    const cropSelect = document.getElementById('chatLeafCropSelect');
+    const notesInput = document.getElementById('chatLeafNotesInput');
+    const errBox = document.getElementById('chatLeafScanError');
+    const submitBtn = document.getElementById('btnChatLeafSubmit');
+    if (!scanBtn || !modalEl || !scanForm) return;
+
+    const modal = (typeof bootstrap !== 'undefined') ? new bootstrap.Modal(modalEl) : null;
+    scanBtn.addEventListener('click', () => {
+      if (errBox) {
+        errBox.classList.add('d-none');
+        errBox.textContent = '';
+      }
+      if (modal) modal.show();
+    });
+
+    scanForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (errBox) errBox.classList.add('d-none');
+      const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+      if (!file) {
+        if (errBox) {
+          errBox.textContent = 'Please select or capture a JPG, PNG, or WEBP leaf image.';
+          errBox.classList.remove('d-none');
+        }
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        if (errBox) {
+          errBox.textContent = 'Image must be smaller than 5MB.';
+          errBox.classList.remove('d-none');
+        }
+        return;
+      }
+
+      const cropName = cropSelect ? cropSelect.value : 'Cotton';
+      const notes = notesInput ? notesInput.value.trim() : '';
+      const origHtml = submitBtn ? submitBtn.innerHTML : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Analyzing...';
+      }
+
+      try {
+        const fd = new FormData();
+        fd.append('image', file);
+        fd.append('cropName', cropName);
+        if (notes) fd.append('notes', notes);
+
+        const res = await Api.upload('/api/v1/disease/detect', fd);
+        if (!res || !res.success || !res.data) {
+          throw new Error(res?.message || 'Leaf analysis failed.');
+        }
+        const d = res.data;
+        if (modal) modal.hide();
+        scanForm.reset();
+
+        appendMessage('USER', `[Uploaded Leaf Photo: ${cropName}${notes ? ` - ${notes}` : ''}]`, new Date().toISOString());
+        const confLine = (d.trainedModelActive && d.confidence != null)
+          ? `**Confidence:** ${Number(d.confidence).toFixed(1)}%`
+          : '**Mode:** Demonstration & Symptom-Guided Advisory Mode (no live ML confidence computed)';
+        const advisoryUrl = d.advisoryEntryId
+          ? `/crop-disease-advisory.html?entry=${encodeURIComponent(d.advisoryEntryId)}${d.trainedModelActive ? '' : '&demo=1'}`
+          : '/crop-disease-advisory.html';
+        const replyText =
+          `**Leaf Screening Result (${d.cropName}):** ${d.diseaseName}\n` +
+          `${confLine}\n` +
+          (d.imageAnalysisSummary ? `- **Image Inspection:** ${d.imageAnalysisSummary}\n` : '') +
+          `- **Symptoms / Notes:** ${d.symptoms}\n` +
+          `- **Organic & Cultural Practices:** ${d.organicRemedies}\n` +
+          `- **Prevention:** ${d.preventiveMeasures}\n` +
+          `- **Advisory Hub Link:** Open ${advisoryUrl} for full ICAR/SAU management guidance.\n` +
+          `Note: For chemical spraying decisions, follow CIBRC label instructions and consult your local KVK or Krishi Seva Kendra.`;
+        appendMessage('AI', replyText, d.detectedAt || new Date().toISOString());
+      } catch (err) {
+        if (errBox) {
+          errBox.textContent = err.message || 'Unable to analyze leaf image.';
+          errBox.classList.remove('d-none');
+        }
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = origHtml;
+        }
+      }
+    });
   }
 
   function updateLanguageBadge() {

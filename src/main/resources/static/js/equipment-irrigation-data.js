@@ -2679,10 +2679,421 @@
     return filtered;
   }
 
+  // Centralized crop-wise irrigation schedules, growth stages, water conservation, and over-irrigation precautions
+  const CROP_IRRIGATION_SCHEDULES = [
+    {
+      id: 'cotton',
+      cropName: { en: 'Cotton (कापूस / कपास)', mr: 'कापूस', hi: 'कपास' },
+      waterNeed: { en: '500 - 700 mm (Seasonal)', mr: '५०० ते ७०० मिमी (हंगामी)', hi: '५०० से ७०० मिमी' },
+      preferredMethod: { en: 'Inline Drip Irrigation on ridges/paired rows', mr: 'जोड ओळ पद्धतीने ठिबक सिंचन', hi: 'कतारों में इनलाइन ड्रिप सिंचाई' },
+      criticalStages: {
+        seedling: {
+          en: 'Light irrigation only if prolonged dry spell threatens germination or early stand (avoid flooding seedlings).',
+          mr: 'सुरुवातीला दीर्घ ताण असल्यास हलके पाणी द्यावे; रोपांभोवती पाणी साचू देऊ नये.',
+          hi: 'अंकुरण के समय लंबे सूखे पर ही हल्की सिंचाई दें; जलभराव न होने दें।'
+        },
+        vegetative: {
+          en: 'Moderate interval (10-12 days on black soil, 6-8 days on light soil); maintain aerated root zone to prevent excess vegetative rankness.',
+          mr: 'काळ्या जमिनीत १०-१२ दिवसांनी व हलक्या जमिनीत ६-८ दिवसांनी हलके ओलित; अनावश्यक शाकीय वाढ टाळावी.',
+          hi: 'काली मिट्टी में १०-१२ दिन और हल्की मिट्टी में ६-८ दिन के अंतराल पर संतुलित सिंचाई दें।'
+        },
+        flowering: {
+          en: 'CRITICAL STAGE: Moisture deficit during square formation & flowering causes severe square and flower drop. Keep steady drip cycles.',
+          mr: 'संवेदनशील अवस्था: पात्या व फुले लागताना पाण्याचा ताण पडल्यास पातेगळ होते; नियमित ठिबक सुरू ठेवावे.',
+          hi: 'संवेदनशील अवस्था: कलियां और फूल आते समय नमी की कमी से फूल झड़ते हैं; नियमित ड्रिप चलाएं।'
+        },
+        maturity: {
+          en: 'CRITICAL STAGE (Boll Filling): Irrigate steadily during boll development; stop irrigation once 30-40% bolls begin bursting so lint stays dry and clean.',
+          mr: 'बोंडे भरण्याची संवेदनशील अवस्था; मात्र ३०-४०% बोंडे फुटायला लागल्यावर पाणी बंद करावे जेणेकरून बोंडसड होणार नाही.',
+          hi: 'गूलर भरते समय सिंचाई बनाए रखें; ३०-४०% टिंडे खुलने पर सिंचाई रोक दें।'
+        }
+      },
+      conservationPractices: {
+        en: 'Adopt paired-row drip with organic trash mulching between rows to cut evaporation by 30-45%.',
+        mr: 'जोड ओळ ठिबक सिंचनासोबत सेंद्रिय आच्छादन केल्यास बाष्पीभवन ३०-४५% पर्यंत कमी होते.',
+        hi: 'दोहरी कतार ड्रिप के साथ जैविक मल्चिंग से वाष्पीकरण ३०-४५% घटता है।'
+      },
+      overIrrigationWarning: {
+        en: 'Excess water in heavy black Vertisols causes root asphyxiation, leaf reddening (Lalya), boll rot, and rank canopy prone to bollworm & grey mildew.',
+        mr: 'भारी काळ्या जमिनीत जास्त पाणी दिल्यास मुळे कुजतात, लाल्या वाढतो, बोंडसड व दहिया रोगाचा धोका वाढतो.',
+        hi: 'भारी काली मिट्टी में अधिक पानी से जड़ सड़न, पत्ते लाल होना और बॉल रॉट का खतरा बढ़ता है।'
+      }
+    },
+    {
+      id: 'soybean',
+      cropName: { en: 'Soybean (सोयाबीन)', mr: 'सोयाबीन', hi: 'सोयाबीन' },
+      waterNeed: { en: '450 - 650 mm (Mostly Kharif Rainfed + Protective Irrigation)', mr: '४५० ते ६५० मिमी (पावसाळी + संरक्षित सिंचन)', hi: '४५० से ६५० मिमी' },
+      preferredMethod: { en: 'Broad Bed Furrow (BBF) with Rain-Gap Sprinkler', mr: 'रुंद वरंबा सरी (BBF) + तुषार सिंचन', hi: 'चौड़ी मेड़ नाली (BBF) व स्प्रिंकलर' },
+      criticalStages: {
+        seedling: {
+          en: 'Ensure moisture at sowing; open drainage furrows immediately if heavy rain stands water above 24 hours.',
+          mr: 'पेरणीवेळी योग्य ओलावा राखावा; मुसळधार पावसाचे पाणी २४ तासांपेक्षा जास्त काळ साचू देऊ नये.',
+          hi: 'बुवाई पर नमी जरूरी है; भारी बारिश का पानी २४ घंटे से अधिक न रुकने दें।'
+        },
+        vegetative: {
+          en: 'Give 1 protective sprinkler cycle only if dry spell exceeds 15-18 days without rain.',
+          mr: 'पावसात १५-१८ दिवसांपेक्षा जास्त खंड पडल्यासच १ संरक्षित तुषार सिंचन द्यावे.',
+          hi: 'बारिश में १५-१८ दिन का अंतराल आने पर ही एक संरक्षित सिंचाई दें।'
+        },
+        flowering: {
+          en: 'CRITICAL STAGE: Even short drought at flowering cuts pod set sharply. Apply light sprinkler/furrow irrigation.',
+          mr: 'अतिशय संवेदनशील अवस्था: फुलोऱ्यात ताण पडल्यास फुलगळ होते; हलके तुषार किंवा सरी सिंचन द्यावे.',
+          hi: 'महत्वपूर्ण अवस्था: फूल आते समय नमी की कमी से फलियां कम बनती हैं; हल्की सिंचाई दें।'
+        },
+        maturity: {
+          en: 'CRITICAL STAGE (Pod Filling): Maintain soil moisture till pods plump; stop once 50% pods turn yellow.',
+          mr: 'शेंगा भरताना ओलावा टिकवून ठेवावा; ५०% शेंगा पिवळ्या पडल्यावर पाणी बंद करावे.',
+          hi: 'फली भरते समय नमी बनाए रखें; ५०% फलियां पीली होने पर सिंचाई बंद करें।'
+        }
+      },
+      conservationPractices: {
+        en: 'Sow on Broad Bed Furrow (BBF) or ridges & furrows: excess rain drains out while furrows conserve rainwater for dry spells.',
+        mr: 'बीबीएफ (BBF) किंवा सरी वरंबा पद्धतीने पेरणी केल्यास अतिरिक्त पावसाचा निचरा होतो आणि खंड काळात ओलावा टिकतो.',
+        hi: 'BBF तकनीक से अतिरिक्त बारिश का पानी निकल जाता है और सूखे में नमी सुरक्षित रहती है।'
+      },
+      overIrrigationWarning: {
+        en: 'Waterlogging turns soybean leaves yellow (chlorosis), blocks Rhizobium root nodulation, and triggers Collar Rot & Cercospora blight.',
+        mr: 'पाणी साचल्यास सोयाबीन पिवळे पडते, रायझोबियम गाठी निष्क्रिय होतात व मूळकुज तसेच बुरशीजन्य रोग वाढतात.',
+        hi: 'जलभराव से पत्तियां पीली पड़ती हैं, राइजोबियम गांठें खराब होती हैं और जड़ सड़न होती है।'
+      }
+    },
+    {
+      id: 'wheat',
+      cropName: { en: 'Wheat (गहू / गेहूं)', mr: 'गहू', hi: 'गेहूं' },
+      waterNeed: { en: '400 - 500 mm (4-6 Critical Irrigations)', mr: '४०० ते ५०० मिमी (४ ते ६ पाळ्या)', hi: '४०० से ५०० मिमी' },
+      preferredMethod: { en: 'Sprinkler Irrigation or Border Strip / Check Basin', mr: 'तुषार सिंचन किंवा सारा पद्धत', hi: 'स्प्रिंकलर या क्यारी सिंचाई' },
+      criticalStages: {
+        seedling: {
+          en: 'MOST CRITICAL STAGE (CRI - 21 Days After Sowing): Crown Root Initiation irrigation is essential; do not delay beyond day 21-25.',
+          mr: 'सर्वात महत्त्वाची अवस्था (पेरणीनंतर २१ दिवस - मुकुट मुळे फुटणे): २१ ते २५ दिवसांत पहिले पाणी देणे अत्यावश्यक आहे.',
+          hi: 'सबसे महत्वपूर्ण अवस्था (बुवाई के २१ दिन - क्राउन रूट अवस्था): पहली सिंचाई समय पर दें।'
+        },
+        vegetative: {
+          en: 'Irrigate at Tillering (40-45 DAS) and Jointing (60-65 DAS) on medium soils.',
+          mr: 'फुटवे फुटताना (४०-४५ दिवस) आणि कांडी धरताना (६०-६५ दिवस) पाणी द्यावे.',
+          hi: 'कल्ले फूटते समय (४०-४५ दिन) और गांठ बनते समय (६०-६५ दिन) सिंचाई करें।'
+        },
+        flowering: {
+          en: 'Irrigate lightly at Booting/Flowering (80-85 DAS) during calm winds to avoid lodging.',
+          mr: 'फुलोऱ्यात (८०-८५ दिवस) वारा शांत असताना हलके पाणी द्यावे जेणेकरून पीक लोळणार नाही.',
+          hi: 'बाली निकलते समय (८०-८५ दिन) शांत हवा में हल्की सिंचाई दें ताकि फसल न गिरे।'
+        },
+        maturity: {
+          en: 'Milky / Dough Grain Filling stage (100-105 DAS); stop irrigation 2 weeks before harvest.',
+          mr: 'दाणे भरताना (१००-१०५ दिवस) शेवटचे पाणी द्यावे; काढणीपूर्वी २ आठवडे पाणी बंद करावे.',
+          hi: 'दाने भरने (१००-१०५ दिन) पर अंतिम सिंचाई दें; कटाई से १५ दिन पहले पानी रोकें।'
+        }
+      },
+      conservationPractices: {
+        en: 'Sprinkler irrigation in wheat saves 25-35% water and promotes uniform tillering.',
+        mr: 'गव्हासाठी तुषार सिंचन वापरल्यास २५-३५% पाण्याची बचत होते व फुटवे एकसमान येतात.',
+        hi: 'गेहूं में स्प्रिंकलर सिंचाई से २५-३५% पानी की बचत होती है।'
+      },
+      overIrrigationWarning: {
+        en: 'Ponding water causes yellowing, nutrient leaching, rust flare-up, and lodging during windy spells.',
+        mr: 'शेतात पाणी साचून राहिल्यास पीक पिवळे पडते, तांबेरा वाढतो आणि वाऱ्याने पीक आडवे पडते.',
+        hi: 'खेत में पानी भरने से पीलापन, रतुआ रोग और फसल गिरने की समस्या आती है।'
+      }
+    },
+    {
+      id: 'gram',
+      cropName: { en: 'Gram / Chickpea (हरभरा / चना)', mr: 'हरभरा', hi: 'चना' },
+      waterNeed: { en: '250 - 350 mm (Low water requirement)', mr: '२५० ते ३५० मिमी (कमी पाणी)', hi: '२५० से ३५० मिमी' },
+      preferredMethod: { en: 'Light Sprinkler or Ridge-Furrow', mr: 'हलके तुषार किंवा सरी सिंचन', hi: 'हल्का स्प्रिंकलर या नाली विधि' },
+      criticalStages: {
+        seedling: {
+          en: 'Pre-sowing moisture is usually sufficient; avoid irrigating immediately after sowing.',
+          mr: 'पेरणीपूर्वीचा ओलावा पुरेसा असतो; पेरणीनंतर लगेच पाणी देणे टाळावे.',
+          hi: 'बुवाई से पहले की नमी पर्याप्त होती है; तुरंत सिंचाई से बचें।'
+        },
+        vegetative: {
+          en: 'CRITICAL STAGE (Pre-flowering / Branching, ~40-45 DAS): Apply 1 light irrigation.',
+          mr: 'संवेदनशील अवस्था (फांद्या व फुलोरा पूर्व, ४०-४५ दिवस): एक हलके पाणी द्यावे.',
+          hi: 'महत्वपूर्ण अवस्था (फूल पूर्व / शाखा निकलना, ४०-४५ दिन): १ हल्की सिंचाई दें।'
+        },
+        flowering: {
+          en: 'Avoid heavy irrigation during peak open bloom as it triggers flower drop.',
+          mr: 'ऐन फुलोऱ्यात भारी पाणी देऊ नये; त्यामुळे फुलगळ वाढते.',
+          hi: 'पूर्ण फूल अवस्था में भारी सिंचाई न करें अन्यथा फूल झड़ सकते हैं।'
+        },
+        maturity: {
+          en: 'CRITICAL STAGE (Pod Development, ~65-70 DAS): Second and final light irrigation; stop once pods fill.',
+          mr: 'घाटे भरण्याची अवस्था (६५-७० दिवस): दुसरे व शेवटचे हलके पाणी द्यावे.',
+          hi: 'फली भरने (६५-७० दिन) पर दूसरी और अंतिम हल्की सिंचाई दें।'
+        }
+      },
+      conservationPractices: {
+        en: 'Use short-duration sprinkler cycles (2-3 hours) rather than flooding heavy black soil.',
+        mr: 'काळ्या जमिनीत मोकळे पाणी देण्याऐवजी २-३ तासांचे हलके तुषार सिंचन करावे.',
+        hi: 'भारी मिट्टी में खुला पानी भरने के बजाय २-३ घंटे स्प्रिंकलर चलाएं।'
+      },
+      overIrrigationWarning: {
+        en: 'Gram is highly susceptible to Fusarium Wilt and collar rot if irrigated too frequently or flooded.',
+        mr: 'जास्त पाणी दिल्यास हरभऱ्यात मर (Wilt) व मूळकुज रोग झपाट्याने पसरतो.',
+        hi: 'अधिक पानी देने से चने में उकठा (विल्ट) और जड़ सड़न तेजी से फैलती है।'
+      }
+    },
+    {
+      id: 'onion',
+      cropName: { en: 'Onion (कांदा / प्याज)', mr: 'कांदा', hi: 'प्याज' },
+      waterNeed: { en: '350 - 550 mm', mr: '३५० ते ५५० मिमी', hi: '३५० से ५५० मिमी' },
+      preferredMethod: { en: 'Drip or Micro-Sprinkler on Raised Beds', mr: 'गादीवाफ्यावर ठिबक किंवा मिनी स्प्रिंकलर', hi: 'उठी क्यारी पर ड्रिप या मिनी स्प्रिंकलर' },
+      criticalStages: {
+        seedling: {
+          en: 'Light irrigation immediately after transplanting and again 3-4 days later for seedling establishment.',
+          mr: 'लागणीनंतर लगेच व ३-४ दिवसांनी हलके पाणी देऊन रोपे जगवावीत.',
+          hi: 'रोपाई के तुरंत बाद और ३-४ दिन बाद हल्की सिंचाई दें।'
+        },
+        vegetative: {
+          en: 'Regular light drip every 4-6 days keeping top 15-20 cm root zone uniformly moist.',
+          mr: 'वरच्या १५-२० सेंमी थरात एकसमान ओलावा राहण्यासाठी ४-६ दिवसांनी ठिबक द्यावे.',
+          hi: 'ऊपरी १५-२० सेमी जड़ क्षेत्र में नमी रखने हेतु हर ४-६ दिन पर हल्की सिंचाई करें।'
+        },
+        flowering: {
+          en: 'CRITICAL BULB INITIATION: Stress followed by sudden heavy watering splits bulbs (doubles). Maintain steady cycles.',
+          mr: 'कांदा पोसण्याची सुरुवात: ताणानंतर अचानक जास्त पाणी दिल्यास जोड कांदे तयार होतात.',
+          hi: 'कंद बनते समय तनाव के बाद अचानक अधिक पानी देने से दोहरे कंद बनते हैं।'
+        },
+        maturity: {
+          en: 'Stop irrigation 12-15 days before harvesting when 50% tops fall over (neck fall) for better storage shelf life.',
+          mr: 'कांदा साठवणुकीत टिकण्यासाठी मान पडायला लागताच काढणीपूर्वी १२-१५ दिवस पाणी बंद करावे.',
+          hi: 'बेहतर भंडारण के लिए कटाई से १२-१५ दिन पहले (गर्दन गिरने पर) सिंचाई बंद करें।'
+        }
+      },
+      conservationPractices: {
+        en: 'Drip on raised beds cuts water use by 35-45% and keeps onion foliage dry against Purple Blotch.',
+        mr: 'गादीवाफ्यावरील ठिबकमुळे ३५-४५% पाणी वाचते व पाने कोरडी राहिल्याने करपा रोग कमी येतो.',
+        hi: 'उठी क्यारी पर ड्रिप से ३५-४५% पानी की बचत होती है और झुलसा रोग कम होता है।'
+      },
+      overIrrigationWarning: {
+        en: 'Over-watering near maturity causes bulb rot in storage, sprouting, and Purple Blotch outbreaks.',
+        mr: 'काढणीजवळ जास्त पाणी दिल्यास चाळीत कांदा सडतो व करपा रोगाचा प्रादुर्भाव वाढतो.',
+        hi: 'कटाई के पास अधिक पानी से भंडारण में कंद सड़ते हैं और झुलसा बढ़ता है।'
+      }
+    },
+    {
+      id: 'tomato',
+      cropName: { en: 'Tomato (टोमॅटो / टमाटर)', mr: 'टोमॅटो', hi: 'टमाटर' },
+      waterNeed: { en: '600 - 800 mm', mr: '६०० ते ८०० मिमी', hi: '६०० से ८०० मिमी' },
+      preferredMethod: { en: 'Inline Drip + Plastic/Organic Mulch on Raised Beds', mr: 'गादीवाफा + मल्चिंग + ठिबक सिंचन', hi: 'उठी क्यारी + मल्चिंग + ड्रिप' },
+      criticalStages: {
+        seedling: {
+          en: 'Light establishment irrigation for first 10 days after transplanting.',
+          mr: 'लागणीनंतर पहिले १० दिवस मुळे धरेपर्यंत हलके ओलित द्यावे.',
+          hi: 'रोपाई के पहले १० दिनों तक हल्की सिंचाई करें।'
+        },
+        vegetative: {
+          en: 'Scheduled drip every 2-3 days on light soils (4-5 days on clay loam).',
+          mr: 'हलक्या जमिनीत २-३ दिवसांनी तर मध्यम जमिनीत ४-५ दिवसांनी ठिबक द्यावे.',
+          hi: 'हल्की मिट्टी में २-३ दिन और मध्यम मिट्टी में ४-५ दिन पर ड्रिप चलाएं।'
+        },
+        flowering: {
+          en: 'CRITICAL STAGE: Avoid moisture fluctuation during flowering to prevent blossom-end rot & flower drop.',
+          mr: 'फुलोरा काळात ओलाव्यातील चढ-उतार टाळावा; अन्यथा फुलगळ व फळसड होते.',
+          hi: 'फूल अवस्था में नमी का उतार-चढ़ाव न होने दें अन्यथा फूल झड़ते हैं।'
+        },
+        maturity: {
+          en: 'Uniform moderate drip during fruiting; sudden excessive water cracks ripening fruits.',
+          mr: 'फळे पक्व होताना नियमित व संतुलित ठिबक द्यावे; अचानक जास्त पाण्यामुळे फळे तडकतात.',
+          hi: 'फल पकते समय संतुलित ड्रिप दें; अचानक अधिक पानी से टमाटर फटते हैं।'
+        }
+      },
+      conservationPractices: {
+        en: 'Drip + silver-black mulch conserves soil moisture, keeps foliage dry from Early/Late Blight, and suppresses weeds.',
+        mr: 'ठिबक व मल्चिंगमुळे ओलावा टिकतो, पाने कोरडी राहून करपा टळतो व तण नियंत्रित राहते.',
+        hi: 'ड्रिप और मल्चिंग से नमी बचती है और पत्तियां सूखी रहने से झुलसा रोग रुकता है।'
+      },
+      overIrrigationWarning: {
+        en: 'Overhead irrigation or stagnant water triggers Late Blight, bacterial wilt, and blossom-end rot.',
+        mr: 'वरून पाणी देणे व पाणी साचणे यामुळे करपा व मर रोग झपाट्याने पसरतो.',
+        hi: 'ऊपर से सिंचाई व जलभराव से अगेती/पछेती झुलसा और उकठा रोग फैलता है।'
+      }
+    },
+    {
+      id: 'sugarcane',
+      cropName: { en: 'Sugarcane (ऊस / गन्ना)', mr: 'ऊस', hi: 'गन्ना' },
+      waterNeed: { en: '1500 - 2500 mm (Annual)', mr: '१५०० ते २५०० मिमी (वार्षिक)', hi: '१५०० से २५०० मिमी' },
+      preferredMethod: { en: 'Subsurface or Inline Drip + Trash Mulching', mr: 'इनलाइन / सबसर्फेस ठिबक + पाचट आच्छादन', hi: 'इनलाइन / सबसर्फेस ड्रिप + सूखी पत्ती मल्चिंग' },
+      criticalStages: {
+        seedling: {
+          en: 'Light frequent moisture during sprouting (0-45 days) for uniform germination.',
+          mr: 'उगवणीच्या काळात (०-४५ दिवस) हलका पण नियमित ओलावा राखावा.',
+          hi: 'अंकुरण (०-४५ दिन) में हल्की व नियमित नमी बनाए रखें।'
+        },
+        vegetative: {
+          en: 'CRITICAL FORMING / TILLERING (45-120 days): Consistent drip schedules boost tillering; trash mulch saves 30%+ water.',
+          mr: 'फुटव्याची अवस्था (४५-१२० दिवस): पाचट आच्छादनासह नियमित ठिबकमुळे जोमदार फुटवे येतात.',
+          hi: 'कल्ले निकलते समय (४५-१२० दिन) मल्चिंग के साथ नियमित ड्रिप चलाएं।'
+        },
+        flowering: {
+          en: 'GRAND GROWTH STAGE (120-270 days): Peak water demand for internode elongation; fertigate every 7-10 days via drip.',
+          mr: 'जोमदार वाढीचा काळ (१२०-२७० दिवस): कांड्या लांबण्यासाठी पाण्याची सर्वाधिक गरज असते.',
+          hi: 'तीव्र बढ़वार (१२०-२७० दिन) में सर्वाधिक पानी की आवश्यकता होती है; ड्रिप फर्टीगेशन करें।'
+        },
+        maturity: {
+          en: 'Withhold or reduce irrigation 3-4 weeks prior to harvest to improve sucrose/brix recovery.',
+          mr: 'साखरेचा उतारा वाढवण्यासाठी तोडणीपूर्वी ३-४ आठवडे आधी पाणी हळूहळू कमी व बंद करावे.',
+          hi: 'मिठास (रिकवरी) बढ़ाने के लिए कटाई से ३-४ सप्ताह पहले सिंचाई रोक दें।'
+        }
+      },
+      conservationPractices: {
+        en: 'Adopting Drip + Alternate Furrow / Trash Mulching saves 40-50% water compared to conventional flood irrigation.',
+        mr: 'पाटाने पाणी देण्यापेक्षा ठिबक + पाचट आच्छादन वापरल्यास ४०-५०% पाणी व खत बचत होते.',
+        hi: 'फ्लड सिंचाई के बजाय ड्रिप + गन्ना मल्चिंग से ४०-५०% पानी की बचत होती है।'
+      },
+      overIrrigationWarning: {
+        en: 'Continuous flood irrigation causes soil salinity, root rot, and poor sugar recovery.',
+        mr: 'सतत मोकळे पाणी दिल्यास जमीन क्षारपड होते व मुळे कुजतात.',
+        hi: 'लगातार फ्लड सिंचाई से मिट्टी में लवणीयता व जड़ सड़न बढ़ती है।'
+      }
+    },
+    {
+      id: 'pomegranate',
+      cropName: { en: 'Pomegranate (डाळिंब / अनार)', mr: 'डाळिंब', hi: 'अनार' },
+      waterNeed: { en: '600 - 900 mm (Bahar Regulated)', mr: '६०० ते ९०० मिमी (बहार नियोजित)', hi: '६०० से ९०० मिमी' },
+      preferredMethod: { en: 'Double-Lateral Drip with 2-4 LPH Emitters', mr: 'दुहेरी लॅटरल ठिबक सिंचन', hi: 'डबल लेटरल ड्रिप सिंचाई' },
+      criticalStages: {
+        seedling: {
+          en: 'Gradually break stress period carefully after pruning with light initial drip cycles.',
+          mr: 'बहार धरताना छाटणीनंतर एकदम जास्त पाणी न देता हळूहळू हलके ठिबक सुरू करावे.',
+          hi: 'छंटाई के बाद अचानक भारी पानी न देकर धीरे-धीरे हल्की ड्रिप से तनाव तोड़ें।'
+        },
+        vegetative: {
+          en: 'Maintain steady daily/alternate-day drip duration matching evaporation.',
+          mr: 'बाष्पीभवनानुसार दररोज किंवा एक दिवसाआड ठिबक चालवावे.',
+          hi: 'वाष्पीकरण के अनुसार प्रतिदिन या एक दिन छोड़कर ड्रिप चलाएं।'
+        },
+        flowering: {
+          en: 'Avoid excess nitrogen and sudden flooding during flowering to encourage hermaphrodite flowers.',
+          mr: 'फुलोऱ्यात अति पाणी टाळल्यास फलधारणा उत्तम होते.',
+          hi: 'फूल आने पर अधिक पानी से बचें ताकि फल धारण बेहतर हो।'
+        },
+        maturity: {
+          en: 'CRITICAL STAGE: Irregular watering causes severe fruit cracking! Keep daily drip constant until 7-10 days pre-harvest.',
+          mr: 'फळ तडकणे टाळण्यासाठी काढणीपूर्वी ७-१० दिवसांपर्यंत दररोज एकसमान ओलावा ठेवावा.',
+          hi: 'फल फटने से बचाने हेतु कटाई से ७-१० दिन पहले तक समान नमी बनाए रखें।'
+        }
+      },
+      conservationPractices: {
+        en: 'Use basin mulching around canopy drip ring + double laterals to prevent cracking with minimal water.',
+        mr: 'झाडाच्या आळ्यात आच्छादन व दुहेरी ठिबक वापरल्यास कमी पाण्यात फळ तडकणे थांबते.',
+        hi: 'थाले में मल्चिंग और डबल ड्रिप से कम पानी में फल फटने की समस्या रुकती है।'
+      },
+      overIrrigationWarning: {
+        en: 'Waterlogging or sudden heavy irrigation splashes spores of Bacterial Blight (Telya) and causes fruit splitting.',
+        mr: 'जास्त पाण्यामुळे तैलिया रोगाचा प्रसार होतो आणि फळे तडकतात.',
+        hi: 'अधिक पानी से तेलिया रोग फैलता है और अनार फटते हैं।'
+      }
+    },
+    {
+      id: 'jowar',
+      cropName: { en: 'Jowar / Sorghum (ज्वारी / ज्वार)', mr: 'ज्वारी', hi: 'ज्वार' },
+      waterNeed: { en: '350 - 500 mm (Drought-hardy)', mr: '३५० ते ५०० मिमी', hi: '३५० से ५०० मिमी' },
+      preferredMethod: { en: 'Compartmental Bunding (Moisture Conservation) + Sprinkler / Furrow', mr: 'सरी वरंबा / वाफे बांधून ओलावा जतन + तुषार', hi: 'मेड़बंदी व हल्की नाली / स्प्रिंकलर' },
+      criticalStages: {
+        seedling: {
+          en: 'Seedling establishment requires good conserved seedbed moisture.',
+          mr: 'पेरणीवेळी जमिनीत पुरेसा ओलावा असावा.',
+          hi: 'बुवाई पर अच्छी नमी आवश्यक है।'
+        },
+        vegetative: {
+          en: 'Boot-leaf initiation (~35-40 DAS) responds strongly to 1 protective irrigation in Rabi jowar.',
+          mr: 'रब्बी ज्वारीमध्ये पोटरी अवस्था (३५-४० दिवस) वेळी संरक्षित पाणी लाभदायक ठरते.',
+          hi: 'रबी ज्वार में गभोट अवस्था (३५-४० दिन) पर एक सिंचाई से अच्छा लाभ मिलता है।'
+        },
+        flowering: {
+          en: 'CRITICAL STAGE (Flowering / Panicle Emergence ~60-65 DAS): Moisture stress reduces seed setting.',
+          mr: 'कणीस बाहेर पडणे व फुलोरा (६०-६५ दिवस): या वेळी पाण्याचा ताण पडल्यास दाणे कमी भरतात.',
+          hi: 'बाली निकलते और फूल आते समय (६०-६५ दिन) नमी की कमी से दाने कम बनते हैं।'
+        },
+        maturity: {
+          en: 'Milky grain filling stage (~85 DAS); stop watering once grains harden.',
+          mr: 'दाणे चिकात असताना (८५ दिवस) गरजेनुसार पाणी द्यावे; दाणे कडक झाल्यावर बंद करावे.',
+          hi: 'दाने दूधिया अवस्था (~८५ दिन) पर जरूरत होने पर हल्की सिंचाई करें।'
+        }
+      },
+      conservationPractices: {
+        en: 'Inter-cultivation (Kolpani/hoeing) and compartmental bunding in September store rain moisture for Rabi Jowar.',
+        mr: 'कोळपणी आणि सप्टेंबरमधील सरी-वाफे बंधिस्तीमुळे रब्बी ज्वारीसाठी पावसाचा ओलावा जमिनीत टिकून राहतो.',
+        hi: 'निराई-गुड़ाई और खेत की मेड़बंदी से मानसूनी नमी रबी ज्वार के लिए सुरक्षित रहती है।'
+      },
+      overIrrigationWarning: {
+        en: 'Heavy irrigation in soft stems causes lodging and poor fodder/grain quality.',
+        mr: 'जास्त पाणी व वाऱ्यामुळे ज्वारीचे पीक लोळण्याची शक्यता असते.',
+        hi: 'अधिक सिंचाई से पौधे गिर सकते हैं।'
+      }
+    }
+  ];
+
+  const SMALL_MEDIUM_EQUIPMENT_CONSIDERATIONS = {
+    en: [
+      'Small & Marginal Farms (< 2 ha / < 5 acres): Prefer Custom Hiring Centers (CHCs) or farmer FPO rentals for 35+ HP tractors, combine harvesters, and rotavators instead of high capital loans; prioritize owning lightweight knapsack/battery sprayers, seed drills/wheel hoes, and sub-5 HP pumps.',
+      'Medium Farms (2–5 ha / 5–12 acres): A compact/medium 25–35 HP tractor with multi-crop seed drill + cultivator balances annual usage; match implement width strictly to tractor PTO & HP so fuel isn’t wasted.',
+      'Before Buying Check: Verify nearby spare-parts availability, BIS/ISI mark on pumps/sprayers, state agricultural MahaDBT / SMAM subsidy eligibility, and safety shields (PTO guard, pressure relief valve).'
+    ],
+    mr: [
+      'अल्प व अत्यल्प भूधारक शेतकरी (< ५ एकर): मोठा ट्रॅक्टर किंवा हार्वेस्टर खरेदी करून कर्जाचा बोजा वाढवण्यापेक्षा भाडेतत्त्वावरील केंद्र (Custom Hiring) वापरावे; स्वतःकडे बॅटरी पंप, कोळपे व ५ HP पर्यंतचे पंप असणे फायदेशीर ठरते.',
+      'मध्यम शेतकरी (५ ते १२ एकर): पिकांच्या क्षेत्रानुसार २५-३५ HP ट्रॅक्टर, पेरणी यंत्र व रोटाव्हेटर निवडताना अवजाराची रुंदी ट्रॅक्टरच्या क्षमतेनुसारच असावी.',
+      'खरेदीपूर्व तपासणी: जवळच्या बाजारपेठेत सुटे भाग उपलब्ध आहेत का, पंपावर BIS/ISI चिन्ह आहे का, आणि MahaDBT / SMAM शासकीय अनुदानाची पात्रता तपासूनच यंत्र घ्यावे.'
+    ],
+    hi: [
+      'छोटे व सीमांत किसान (< ५ एकड़): बड़े ट्रैक्टर या हार्वेस्टर पर भारी कर्ज लेने के बजाय कस्टम हायरिंग सेंटर (CHC) से किराए पर लें; बैटरी स्प्रेयर, सीड ड्रिल और छोटे पंप स्वयं रखना किफायती होता है।',
+      'मध्यम किसान (५-१२ एकड़): २५-३५ HP ट्रैक्टर के साथ ट्रैक्टर क्षमता के अनुरूप रोटावेटर व सीड ड्रिल चुनें ताकि डीजल की बचत हो।',
+      'खरीद से पहले जांच: स्पेयर पार्ट्स की उपलब्धता, BIS/ISI प्रमाणन, सुरक्षा गार्ड और सरकारी सब्सिडी पात्रता की पुष्टि जरूर करें।'
+    ]
+  };
+
+  function evaluateCropIrrigationPlan(input) {
+    const { cropId = 'cotton', growthStage = 'flowering', weatherCondition = 'dry', tempCelsius = null, rainMm = null } = input || {};
+    const schedule = CROP_IRRIGATION_SCHEDULES.find(c => c.id === cropId) || CROP_IRRIGATION_SCHEDULES[0];
+    const stageKey = ['seedling', 'vegetative', 'flowering', 'maturity'].includes(growthStage) ? growthStage : 'flowering';
+
+    let weatherAdvice = {
+      en: 'Normal dry weather: Irrigate early morning or late evening to minimize evaporation.',
+      mr: 'सामान्य कोरडे हवामान: बाष्पीभवन कमी होण्यासाठी सकाळी किंवा संध्याकाळी पाणी द्यावे.',
+      hi: 'सामान्य शुष्क मौसम: वाष्पीकरण कम रखने हेतु सुबह या शाम को सिंचाई करें।'
+    };
+
+    const isRainy = weatherCondition === 'rain' || (typeof rainMm === 'number' && rainMm >= 2.0);
+    const isHeatwave = weatherCondition === 'hot' || (typeof tempCelsius === 'number' && tempCelsius >= 38.0);
+    const isHumid = weatherCondition === 'humid';
+
+    if (isRainy) {
+      weatherAdvice = {
+        en: 'PAUSE IRRIGATION & CLEAR DRAINAGE: Active rainfall or rain forecast detected. Skip today’s irrigation cycle and open field drainage furrows to prevent root waterlogging.',
+        mr: 'सिंचन थांबवा आणि निचरा तपासा: पाऊस किंवा पावसाचा अंदाज असल्याने आजची पाण्याची पाळी रद्द करावी आणि शेतातील अतिरिक्त पाणी बाहेर काढावे.',
+        hi: 'सिंचाई रोकें व जल निकासी खोलें: बारिश की स्थिति में आज सिंचाई स्थगित करें और खेत से अतिरिक्त पानी निकालें।'
+      };
+    } else if (isHeatwave) {
+      weatherAdvice = {
+        en: 'HEAT STRESS ADJUSTMENT: High temperatures (>38°C) increase evapotranspiration sharply. Give shorter, more frequent root-zone drip/light irrigations early morning or after 5 PM; avoid afternoon sprinkler wetting.',
+        mr: 'उष्णता ताण नियोजन: तापमान जास्त असल्याने सकाळी लवकर किंवा संध्याकाळी ५ नंतरच हलके ठिबक द्यावे; दुपारी पाणी देणे टाळावे.',
+        hi: 'तेज गर्मी प्रबंधन: अधिक तापमान में केवल सुबह जल्दी या शाम ५ बजे के बाद हल्की जड़-क्षेत्र सिंचाई करें; दोपहर में सिंचाई टालें।'
+      };
+    } else if (isHumid) {
+      weatherAdvice = {
+        en: 'HUMID CANOPY CAUTION: High air humidity raises foliar blight/mildew risk. Prefer root-zone drip/furrow over overhead sprinkler and avoid wetting leaves overnight.',
+        mr: 'दमट हवामान दक्षता: हवेतील आर्द्रता जास्त असल्याने स्प्रिंकलरऐवजी ठिबकचा वापर करावा व रात्रभर पाने ओली राहणार नाहीत याची काळजी घ्यावी.',
+        hi: 'उमस भरे मौसम में सावधानी: फव्वारा के बजाय ड्रिप से जड़ में पानी दें ताकि पत्तियां गीली होकर झुलसा या मिल्ड्यू न बढ़ाएं।'
+      };
+    }
+
+    return {
+      schedule,
+      stageKey,
+      stageGuidance: schedule.criticalStages[stageKey],
+      weatherAdvice,
+      isRainPaused: isRainy
+    };
+  }
+
   return {
     EQUIPMENT_LIST,
     IRRIGATION_TYPES,
     IRRIGATION_SYSTEM_FLOW,
+    CROP_IRRIGATION_SCHEDULES,
+    SMALL_MEDIUM_EQUIPMENT_CONSIDERATIONS,
+    evaluateCropIrrigationPlan,
     calculateRecommendation,
     filterEquipment,
     filterIrrigation,
