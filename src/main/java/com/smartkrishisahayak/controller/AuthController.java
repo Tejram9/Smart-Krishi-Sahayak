@@ -45,7 +45,8 @@ public class AuthController {
                 supabaseProperties.resolveBaseUrl(),
                 supabaseProperties.getPublishableKey(),
                 "supabase",
-                supabaseProperties.isPhoneAuthEnabled()
+                supabaseProperties.isPhoneAuthEnabled(),
+                supabaseProperties.isAnonymousAuthEnabled()
         );
         return ResponseEntity.ok(ApiResponse.success("Auth configuration retrieved.", config));
     }
@@ -68,8 +69,13 @@ public class AuthController {
     }
 
     @GetMapping("/me")
-    public ResponseEntity<ApiResponse<UserProfileResponse>> getCurrentUser(@AuthenticationPrincipal UserPrincipal userPrincipal) {
+    public ResponseEntity<ApiResponse<UserProfileResponse>> getCurrentUser(
+            @AuthenticationPrincipal UserPrincipal userPrincipal,
+            Authentication authentication) {
         UserProfileResponse userProfileResponse = authService.getCurrentUserProfile(userPrincipal);
+        if (authentication instanceof SupabaseAuthenticationToken authToken && authToken.getJwt() != null) {
+            userProfileResponse.setGuest(Boolean.TRUE.equals(authToken.getJwt().getClaim("is_anonymous")));
+        }
         return ResponseEntity.ok(ApiResponse.success("User profile fetched successfully.", userProfileResponse));
     }
 

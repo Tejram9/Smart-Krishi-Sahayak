@@ -37,3 +37,4 @@ app:
     audience: ${SUPABASE_JWT_AUDIENCE:authenticated}
     jwt-secret: ${SUPABASE_JWT_SECRET:}
     phone-auth-enabled: ${SUPABASE_PHONE_AUTH_ENABLED:false}
+    anonymous-auth-enabled: ${SUPABASE_ANONYMOUS_AUTH_ENABLED:false}

@@ -195,11 +195,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         setTimeout(() => {
           const redirect = urlParams.get('redirect');
           if (redirect && redirect.startsWith('/') && !redirect.startsWith('//') && !redirect.includes('\\') && !redirect.includes(':')) {
-            window.location.href = redirect;
+            window.location.replace(redirect);
           } else {
             Auth.redirectByRole(profile.role);
           }
-        }, 500);
+        }, 350);
       } catch (error) {
         console.error('Supabase login error:', error);
         showAlert(error.message || 'Invalid login credentials. Please try again.', 'danger');

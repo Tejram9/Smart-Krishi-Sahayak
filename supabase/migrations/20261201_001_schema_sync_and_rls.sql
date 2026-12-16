@@ -26,8 +26,14 @@
 BEGIN;
 
 -- -----------------------------------------------------------------------------
--- Helper 1: Safely convert any custom ENUM / mismatched types if present
--- (Non-destructive; skips if column already has target type)
+-- Helper 1: Safely convert mismatched column types for Hibernate 6 validation
+-- Guarantees:
+--   - Skips if table/column is absent or already uses the expected PostgreSQL UDT
+--     (except safely widening narrower VARCHAR(M) -> VARCHAR(N) where M < N).
+--   - Refuses silent VARCHAR(N) string truncation (raises EXCEPTION with max length).
+--   - Refuses silent NUMERIC(p,s) rounding or numeric overflow (raises EXCEPTION).
+--   - Refuses silent TIMESTAMPTZ -> TIMESTAMP timezone-offset discard unless
+--     explicitly approved via: SET LOCAL app.allow_timestamptz_to_timestamp = 'true';
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public._sks_align_column_type(
     p_table text,
@@ -39,20 +45,103 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_current_udt text;
+    v_current_max_len integer;
+    v_target_varchar_len integer;
+    v_target_num_precision integer;
+    v_target_num_scale integer;
+    v_match text[];
+    v_exceeding_max_len integer;
+    v_overflow_count bigint;
+    v_rounding_count bigint;
 BEGIN
-    SELECT c.udt_name
-      INTO v_current_udt
+    SELECT c.udt_name, c.character_maximum_length
+      INTO v_current_udt, v_current_max_len
       FROM information_schema.columns c
      WHERE c.table_schema = 'public'
        AND c.table_name = p_table
        AND c.column_name = p_column;
 
-    IF v_current_udt IS NOT NULL AND v_current_udt <> p_expected_udt THEN
+    IF v_current_udt IS NULL THEN
+        RETURN;
+    END IF;
+
+    IF p_target_sql_type ~* '^VARCHAR\((\d+)\)$' THEN
+        v_match := regexp_match(p_target_sql_type, '^VARCHAR\((\d+)\)$', 'i');
+        v_target_varchar_len := v_match[1]::integer;
+
+        -- If already varchar with sufficient (or wider) length, preserve as-is
+        IF v_current_udt = 'varchar' AND (v_current_max_len IS NULL OR v_current_max_len >= v_target_varchar_len) THEN
+            RETURN;
+        END IF;
+
+        -- Prevent silent PostgreSQL VARCHAR(N) truncation on narrowing/text/enum casts
+        EXECUTE format(
+            'SELECT max(char_length(%I::text)) FROM public.%I WHERE %I IS NOT NULL AND char_length(%I::text) > $1',
+            p_column, p_table, p_column, p_column
+        ) INTO v_exceeding_max_len USING v_target_varchar_len;
+
+        IF v_exceeding_max_len IS NOT NULL THEN
+            RAISE EXCEPTION 'Preflight failed for %.%: cannot convert from % to % without silently truncating existing values (max char_length = %).',
+                p_table, p_column, v_current_udt, p_target_sql_type, v_exceeding_max_len;
+        END IF;
+
         EXECUTE format(
             'ALTER TABLE public.%I ALTER COLUMN %I TYPE %s USING %I::%s',
             p_table, p_column, p_target_sql_type, p_column, p_target_sql_type
         );
+        RETURN;
     END IF;
+
+    IF v_current_udt = p_expected_udt THEN
+        RETURN;
+    END IF;
+
+    -- Require explicit operator approval before discarding TIMESTAMPTZ offset metadata
+    IF v_current_udt = 'timestamptz' AND p_expected_udt = 'timestamp' THEN
+        IF COALESCE(current_setting('app.allow_timestamptz_to_timestamp', true), 'false') <> 'true' THEN
+            RAISE EXCEPTION 'Preflight approval required for %.%: converting TIMESTAMPTZ to TIMESTAMP discards timezone offset metadata (session TimeZone = %). Review timestamps and run SET LOCAL app.allow_timestamptz_to_timestamp = ''true''; inside this transaction only if approved.',
+                p_table, p_column, current_setting('TimeZone');
+        END IF;
+
+        EXECUTE format(
+            'ALTER TABLE public.%I ALTER COLUMN %I TYPE TIMESTAMP USING (%I AT TIME ZONE ''UTC'')::TIMESTAMP',
+            p_table, p_column, p_column
+        );
+        RETURN;
+    END IF;
+
+    IF p_target_sql_type ~* '^NUMERIC\((\d+)\s*,\s*(\d+)\)$' THEN
+        v_match := regexp_match(p_target_sql_type, '^NUMERIC\((\d+)\s*,\s*(\d+)\)$', 'i');
+        v_target_num_precision := v_match[1]::integer;
+        v_target_num_scale := v_match[2]::integer;
+
+        -- Guard against overflow (e.g. abs(val) >= 10^(p-s))
+        EXECUTE format(
+            'SELECT count(*) FROM public.%I WHERE %I IS NOT NULL AND abs((%I)::numeric) >= power(10::numeric, $1)',
+            p_table, p_column, p_column
+        ) INTO v_overflow_count USING (v_target_num_precision - v_target_num_scale);
+
+        IF v_overflow_count > 0 THEN
+            RAISE EXCEPTION 'Preflight failed for %.%: % row(s) would overflow %.',
+                p_table, p_column, v_overflow_count, p_target_sql_type;
+        END IF;
+
+        -- Guard against silent fractional rounding
+        EXECUTE format(
+            'SELECT count(*) FROM public.%I WHERE %I IS NOT NULL AND (%I)::numeric <> round((%I)::numeric, $1)',
+            p_table, p_column, p_column, p_column
+        ) INTO v_rounding_count USING v_target_num_scale;
+
+        IF v_rounding_count > 0 THEN
+            RAISE EXCEPTION 'Preflight failed for %.%: % row(s) have more than % decimal places and would be silently rounded by %.',
+                p_table, p_column, v_rounding_count, v_target_num_scale, p_target_sql_type;
+        END IF;
+    END IF;
+
+    EXECUTE format(
+        'ALTER TABLE public.%I ALTER COLUMN %I TYPE %s USING %I::%s',
+        p_table, p_column, p_target_sql_type, p_column, p_target_sql_type
+    );
 END;
 $$;
 
@@ -60,6 +149,7 @@ $$;
 -- Helper 2: Ensure single UNIQUE constraint without creating duplicate indexes
 -- Checks pg_index to verify if the column already has a valid, ready,
 -- non-partial, non-expression single-column unique B-tree index.
+-- Performs a duplicate-value preflight check before adding the constraint.
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public._sks_ensure_unique_column(
     p_table text,
@@ -70,6 +160,8 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     v_has_unique boolean;
+    v_constraint_name_exists boolean;
+    v_duplicate_groups bigint;
 BEGIN
     SELECT EXISTS (
         SELECT 1
@@ -92,19 +184,48 @@ BEGIN
            AND att.attname = p_column
     ) INTO v_has_unique;
 
-    IF NOT v_has_unique THEN
-        EXECUTE format(
-            'ALTER TABLE public.%I ADD CONSTRAINT %I UNIQUE (%I)',
-            p_table, p_constraint_name, p_column
-        );
+    IF v_has_unique THEN
+        RETURN;
     END IF;
+
+    SELECT EXISTS (
+        SELECT 1
+          FROM pg_constraint con
+          JOIN pg_namespace ns ON ns.oid = con.connamespace
+         WHERE ns.nspname = 'public'
+           AND con.conname = p_constraint_name
+    ) INTO v_constraint_name_exists;
+
+    IF v_constraint_name_exists THEN
+        RAISE EXCEPTION 'Preflight failed: constraint name "%" already exists in schema public while % (%) lacks a valid unique B-tree index.',
+            p_constraint_name, p_table, p_column;
+    END IF;
+
+    -- Preflight check for duplicate non-null values (NULLs remain distinct in PostgreSQL UNIQUE)
+    EXECUTE format(
+        'SELECT count(*) FROM (SELECT 1 FROM public.%I WHERE %I IS NOT NULL GROUP BY %I HAVING count(*) > 1) dup',
+        p_table, p_column, p_column
+    ) INTO v_duplicate_groups;
+
+    IF v_duplicate_groups > 0 THEN
+        RAISE EXCEPTION 'Preflight failed for %.%: found % duplicate non-null value group(s) preventing UNIQUE constraint %.',
+            p_table, p_column, v_duplicate_groups, p_constraint_name;
+    END IF;
+
+    EXECUTE format(
+        'ALTER TABLE public.%I ADD CONSTRAINT %I UNIQUE (%I)',
+        p_table, p_constraint_name, p_column
+    );
 END;
 $$;
 
 -- -----------------------------------------------------------------------------
--- Helper 3: Safely remove a redundant non-constraint index ONLY when another
--- valid, ready, non-partial, non-expression single-column unique B-tree index
--- already covers the same column.
+-- Helper 3: Safely remove a redundant non-constraint B-tree index ONLY when:
+--   1. The index actually belongs to public.<p_table> and indexes ONLY (<p_column>)
+--      (single-column, non-partial, non-expression, non-INCLUDE B-tree index),
+--   2. It does not back any pg_constraint, and
+--   3. Another valid, ready, non-partial, non-expression single-column unique
+--      B-tree index already covers the same (public.<p_table>, <p_column>).
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public._sks_drop_redundant_index(
     p_table text,
@@ -121,10 +242,24 @@ BEGIN
     SELECT c.oid
       INTO v_redundant_oid
       FROM pg_class c
-      JOIN pg_namespace n ON n.oid = c.relnamespace
-     WHERE n.nspname = 'public'
+      JOIN pg_namespace c_ns ON c_ns.oid = c.relnamespace
+      JOIN pg_am r_am ON r_am.oid = c.relam
+      JOIN pg_index r_idx ON r_idx.indexrelid = c.oid
+      JOIN pg_class r_tbl ON r_tbl.oid = r_idx.indrelid
+      JOIN pg_namespace r_ns ON r_ns.oid = r_tbl.relnamespace
+      JOIN pg_attribute r_att ON r_att.attrelid = r_tbl.oid AND r_idx.indkey[0] = r_att.attnum
+     WHERE c_ns.nspname = 'public'
        AND c.relname = p_redundant_index
-       AND c.relkind = 'i';
+       AND c.relkind = 'i'
+       AND r_am.amname = 'btree'
+       AND r_ns.nspname = 'public'
+       AND r_tbl.relname = p_table
+       AND r_idx.indnkeyatts = 1
+       AND r_idx.indnatts = 1
+       AND r_idx.indpred IS NULL
+       AND r_idx.indexprs IS NULL
+       AND NOT r_att.attisdropped
+       AND r_att.attname = p_column;
 
     IF v_redundant_oid IS NULL THEN
         RETURN;
@@ -197,11 +332,13 @@ ALTER TABLE public.users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT C
 
 ALTER TABLE public.users ALTER COLUMN password_hash DROP NOT NULL;
 ALTER TABLE public.users ALTER COLUMN mobile_number DROP NOT NULL;
+ALTER TABLE public.users ALTER COLUMN email DROP NOT NULL;
 
 SELECT public._sks_align_column_type('users', 'id', 'int8', 'BIGINT');
 SELECT public._sks_align_column_type('users', 'supabase_auth_user_id', 'uuid', 'UUID');
 SELECT public._sks_align_column_type('users', 'preferred_language', 'varchar', 'VARCHAR(10)');
 SELECT public._sks_align_column_type('users', 'role', 'varchar', 'VARCHAR(20)');
+SELECT public._sks_align_column_type('users', 'enabled', 'bool', 'BOOLEAN');
 SELECT public._sks_align_column_type('users', 'created_at', 'timestamp', 'TIMESTAMP');
 SELECT public._sks_align_column_type('users', 'updated_at', 'timestamp', 'TIMESTAMP');
 
@@ -317,6 +454,7 @@ SELECT public._sks_align_column_type('verified_agriculture_content', 'crop_id', 
 SELECT public._sks_align_column_type('verified_agriculture_content', 'author_admin_id', 'int8', 'BIGINT');
 SELECT public._sks_align_column_type('verified_agriculture_content', 'content_body', 'text', 'TEXT');
 SELECT public._sks_align_column_type('verified_agriculture_content', 'language', 'varchar', 'VARCHAR(10)');
+SELECT public._sks_align_column_type('verified_agriculture_content', 'is_published', 'bool', 'BOOLEAN');
 SELECT public._sks_align_column_type('verified_agriculture_content', 'created_at', 'timestamp', 'TIMESTAMP');
 SELECT public._sks_align_column_type('verified_agriculture_content', 'updated_at', 'timestamp', 'TIMESTAMP');
 
@@ -438,6 +576,7 @@ ALTER TABLE public.password_reset_tokens ADD COLUMN IF NOT EXISTS created_at TIM
 SELECT public._sks_align_column_type('password_reset_tokens', 'id', 'int8', 'BIGINT');
 SELECT public._sks_align_column_type('password_reset_tokens', 'user_id', 'int8', 'BIGINT');
 SELECT public._sks_align_column_type('password_reset_tokens', 'expiry_date', 'timestamp', 'TIMESTAMP');
+SELECT public._sks_align_column_type('password_reset_tokens', 'used', 'bool', 'BOOLEAN');
 SELECT public._sks_align_column_type('password_reset_tokens', 'used_at', 'timestamp', 'TIMESTAMP');
 SELECT public._sks_align_column_type('password_reset_tokens', 'created_at', 'timestamp', 'TIMESTAMP');
 
@@ -514,12 +653,36 @@ CREATE TABLE IF NOT EXISTS public.disease_detections (
     detected_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS user_id BIGINT;
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS crop_name VARCHAR(100);
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS image_file_name VARCHAR(255);
 ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS original_file_name VARCHAR(255);
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS image_path VARCHAR(255);
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS disease_name VARCHAR(150);
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS pathogen VARCHAR(150);
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS confidence DOUBLE PRECISION;
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS severity VARCHAR(50);
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS symptoms TEXT;
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS organic_remedies TEXT;
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS chemical_remedies TEXT;
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS preventive_measures TEXT;
 ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS prediction_provider VARCHAR(150);
 ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS advisory_entry_id VARCHAR(100);
 ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS image_analysis_summary TEXT;
 ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS trained_model_active BOOLEAN DEFAULT FALSE;
+ALTER TABLE public.disease_detections ADD COLUMN IF NOT EXISTS detected_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
 ALTER TABLE public.disease_detections ALTER COLUMN confidence DROP NOT NULL;
+
+SELECT public._sks_align_column_type('disease_detections', 'id', 'int8', 'BIGINT');
+SELECT public._sks_align_column_type('disease_detections', 'user_id', 'int8', 'BIGINT');
+SELECT public._sks_align_column_type('disease_detections', 'confidence', 'float8', 'DOUBLE PRECISION');
+SELECT public._sks_align_column_type('disease_detections', 'symptoms', 'text', 'TEXT');
+SELECT public._sks_align_column_type('disease_detections', 'organic_remedies', 'text', 'TEXT');
+SELECT public._sks_align_column_type('disease_detections', 'chemical_remedies', 'text', 'TEXT');
+SELECT public._sks_align_column_type('disease_detections', 'preventive_measures', 'text', 'TEXT');
+SELECT public._sks_align_column_type('disease_detections', 'image_analysis_summary', 'text', 'TEXT');
+SELECT public._sks_align_column_type('disease_detections', 'trained_model_active', 'bool', 'BOOLEAN');
+SELECT public._sks_align_column_type('disease_detections', 'detected_at', 'timestamp', 'TIMESTAMP');
 
 CREATE INDEX IF NOT EXISTS idx_disease_detections_user_id ON public.disease_detections (user_id);
 CREATE INDEX IF NOT EXISTS idx_disease_detections_detected_at ON public.disease_detections (detected_at);
@@ -530,13 +693,15 @@ DROP FUNCTION IF EXISTS public._sks_ensure_unique_column(text, text, text);
 DROP FUNCTION IF EXISTS public._sks_drop_redundant_index(text, text, text);
 
 -- =============================================================================
--- Synchronize Identity / Serial Sequences Safely
+-- Synchronize Identity / Serial Sequences Safely (Monotonic Forward Only)
 -- =============================================================================
 DO $$
 DECLARE
     v_tbl text;
     v_seq text;
     v_max bigint;
+    v_last_val bigint;
+    v_is_called boolean;
     v_tables text[] := ARRAY[
         'users', 'farmer_profiles', 'crops', 'verified_agriculture_content',
         'chat_sessions', 'chat_messages', 'user_login_activities',
@@ -547,10 +712,12 @@ BEGIN
         v_seq := pg_get_serial_sequence('public.' || v_tbl, 'id');
         IF v_seq IS NOT NULL THEN
             EXECUTE format('SELECT MAX(id) FROM public.%I', v_tbl) INTO v_max;
-            IF v_max IS NULL OR v_max < 1 THEN
-                PERFORM setval(v_seq, 1, false);
-            ELSE
-                PERFORM setval(v_seq, v_max, true);
+            EXECUTE format('SELECT last_value, is_called FROM %s', v_seq) INTO v_last_val, v_is_called;
+
+            IF v_max IS NOT NULL AND v_max >= 1 THEN
+                IF (v_is_called AND v_last_val < v_max) OR (NOT v_is_called AND v_last_val <= v_max) THEN
+                    PERFORM setval(v_seq, v_max, true);
+                END IF;
             END IF;
         END IF;
     END LOOP;
@@ -565,8 +732,9 @@ $$;
 --   stateless JWT enforces farmer & admin authorization at the API layer.
 -- - For Supabase PostgREST client roles (anon & authenticated), ALL private/PII
 --   tables are locked down with REVOKE ALL + restrictive deny policies.
--- - Public read-only access is permitted ONLY for published crops and published
---   verified agricultural advisory articles (is_published = TRUE).
+-- - Public read-only access is permitted ONLY for the public crop catalog
+--   (public.crops, which contains no PII) and published verified agricultural
+--   advisory articles (public.verified_agriculture_content.is_published = TRUE).
 -- =============================================================================
 
 -- 1. Enable RLS across all 10 tables
@@ -581,10 +749,19 @@ ALTER TABLE public.password_reset_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.user_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.disease_detections ENABLE ROW LEVEL SECURITY;
 
--- 2. Lock down default table & sequence privileges for PUBLIC, anon, authenticated
+-- 2. Lock down table, sequence & default privileges for PUBLIC, anon, authenticated
+--    - Explicitly revokes INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+--      (and MAINTAIN on PostgreSQL 17+) from PUBLIC, anon, and authenticated.
+--    - Preserves postgres table ownership, backend JDBC privileges, and Supabase
+--      service_role permissions (service_role is unused by app code, kept intact
+--      for Supabase platform admin operations).
+--    - Narrowly updates pg_default_acl in schema public for accessible creator roles
+--      so future tables/sequences do not inherit excessive client privileges.
 DO $$
 DECLARE
     v_private_tbl text;
+    v_has_maintain boolean := current_setting('server_version_num')::int >= 170000;
+    v_creator record;
     v_private_tables text[] := ARRAY[
         'users', 'farmer_profiles', 'chat_sessions', 'chat_messages',
         'user_login_activities', 'password_reset_tokens',
@@ -593,41 +770,163 @@ DECLARE
 BEGIN
     FOREACH v_private_tbl IN ARRAY v_private_tables LOOP
         EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', v_private_tbl);
+        EXECUTE format('REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.%I FROM PUBLIC', v_private_tbl);
+        IF v_has_maintain THEN
+            EXECUTE format('REVOKE MAINTAIN ON TABLE public.%I FROM PUBLIC', v_private_tbl);
+        END IF;
+
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
             EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon', v_private_tbl);
+            EXECUTE format('REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.%I FROM anon', v_private_tbl);
+            IF v_has_maintain THEN
+                EXECUTE format('REVOKE MAINTAIN ON TABLE public.%I FROM anon', v_private_tbl);
+            END IF;
         END IF;
+
         IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
             EXECUTE format('REVOKE ALL ON TABLE public.%I FROM authenticated', v_private_tbl);
+            EXECUTE format('REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.%I FROM authenticated', v_private_tbl);
+            IF v_has_maintain THEN
+                EXECUTE format('REVOKE MAINTAIN ON TABLE public.%I FROM authenticated', v_private_tbl);
+            END IF;
         END IF;
     END LOOP;
 
     -- Restrict public catalog & advisory tables strictly to SELECT for client roles
     REVOKE ALL ON TABLE public.crops FROM PUBLIC;
     REVOKE ALL ON TABLE public.verified_agriculture_content FROM PUBLIC;
+    REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.crops FROM PUBLIC;
+    REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.verified_agriculture_content FROM PUBLIC;
+    IF v_has_maintain THEN
+        REVOKE MAINTAIN ON TABLE public.crops FROM PUBLIC;
+        REVOKE MAINTAIN ON TABLE public.verified_agriculture_content FROM PUBLIC;
+    END IF;
 
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
         REVOKE ALL ON TABLE public.crops FROM anon;
         REVOKE ALL ON TABLE public.verified_agriculture_content FROM anon;
+        REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.crops FROM anon;
+        REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.verified_agriculture_content FROM anon;
+        IF v_has_maintain THEN
+            REVOKE MAINTAIN ON TABLE public.crops FROM anon;
+            REVOKE MAINTAIN ON TABLE public.verified_agriculture_content FROM anon;
+        END IF;
         GRANT SELECT ON TABLE public.crops TO anon;
         GRANT SELECT ON TABLE public.verified_agriculture_content TO anon;
-        REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon;
+        REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, anon;
     END IF;
 
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
         REVOKE ALL ON TABLE public.crops FROM authenticated;
         REVOKE ALL ON TABLE public.verified_agriculture_content FROM authenticated;
+        REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.crops FROM authenticated;
+        REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLE public.verified_agriculture_content FROM authenticated;
+        IF v_has_maintain THEN
+            REVOKE MAINTAIN ON TABLE public.crops FROM authenticated;
+            REVOKE MAINTAIN ON TABLE public.verified_agriculture_content FROM authenticated;
+        END IF;
         GRANT SELECT ON TABLE public.crops TO authenticated;
         GRANT SELECT ON TABLE public.verified_agriculture_content TO authenticated;
-        REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM authenticated;
+        REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, authenticated;
     END IF;
 
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
         GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
     END IF;
+
+    -- Narrowly harden default privileges in schema public for table-creator roles
+    -- accessible to the current executing role so future tables/sequences do not
+    -- inherit client INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER/MAINTAIN grants.
+    FOR v_creator IN
+        SELECT DISTINCT r.rolname AS role_name, r.oid AS role_oid
+          FROM (
+              SELECT d.defaclrole AS role_oid
+                FROM pg_default_acl d
+                JOIN pg_namespace ns ON ns.oid = d.defaclnamespace
+               WHERE ns.nspname = 'public'
+                 AND d.defaclobjtype IN ('r', 'S')
+              UNION
+              SELECT oid AS role_oid
+                FROM pg_roles
+               WHERE rolname IN ('postgres', current_user)
+          ) src
+          JOIN pg_roles r ON r.oid = src.role_oid
+         ORDER BY r.rolname
+    LOOP
+        IF pg_has_role(current_user, v_creator.role_oid, 'MEMBER') THEN
+            EXECUTE format(
+                'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC',
+                v_creator.role_name
+            );
+            EXECUTE format(
+                'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLES FROM PUBLIC',
+                v_creator.role_name
+            );
+            EXECUTE format(
+                'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE ALL ON SEQUENCES FROM PUBLIC',
+                v_creator.role_name
+            );
+
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+                EXECUTE format(
+                    'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE ALL ON TABLES FROM anon',
+                    v_creator.role_name
+                );
+                EXECUTE format(
+                    'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLES FROM anon',
+                    v_creator.role_name
+                );
+                EXECUTE format(
+                    'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon',
+                    v_creator.role_name
+                );
+            END IF;
+
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+                EXECUTE format(
+                    'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE ALL ON TABLES FROM authenticated',
+                    v_creator.role_name
+                );
+                EXECUTE format(
+                    'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE TRUNCATE, REFERENCES, TRIGGER ON TABLES FROM authenticated',
+                    v_creator.role_name
+                );
+                EXECUTE format(
+                    'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE ALL ON SEQUENCES FROM authenticated',
+                    v_creator.role_name
+                );
+            END IF;
+
+            IF v_has_maintain THEN
+                EXECUTE format(
+                    'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE MAINTAIN ON TABLES FROM PUBLIC',
+                    v_creator.role_name
+                );
+                IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+                    EXECUTE format(
+                        'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE MAINTAIN ON TABLES FROM anon',
+                        v_creator.role_name
+                    );
+                END IF;
+                IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+                    EXECUTE format(
+                        'ALTER DEFAULT PRIVILEGES FOR ROLE %I IN SCHEMA public REVOKE MAINTAIN ON TABLES FROM authenticated',
+                        v_creator.role_name
+                    );
+                END IF;
+            END IF;
+        ELSE
+            RAISE NOTICE 'Skipped ALTER DEFAULT PRIVILEGES FOR ROLE % in schema public (current_user=% lacks role membership).',
+                v_creator.role_name, current_user;
+        END IF;
+    END LOOP;
 END;
 $$;
 
--- 3. Public Read-Only RLS Policies (Published Crops & Verified Advisories Only)
+-- 3. Public Read-Only RLS Policies (Crop Catalog & Published Advisories Only)
+--    public.crops is a non-PII public reference catalog (no is_published column),
+--    so SELECT is intentionally allowed for anon & authenticated while all
+--    writes remain blocked by REVOKE ALL + RLS default-deny.
 DROP POLICY IF EXISTS crops_public_read ON public.crops;
 CREATE POLICY crops_public_read
     ON public.crops
@@ -641,6 +940,18 @@ CREATE POLICY verified_content_public_read
     FOR SELECT
     TO anon, authenticated
     USING (is_published = TRUE);
+
+-- Restrictive guard prevents any pre-existing permissive policy on
+-- verified_agriculture_content from exposing unpublished rows (is_published <> TRUE)
+-- or allowing client writes, while keeping service_role and backend JDBC unaffected.
+DROP POLICY IF EXISTS verified_content_require_published ON public.verified_agriculture_content;
+CREATE POLICY verified_content_require_published
+    ON public.verified_agriculture_content
+    AS RESTRICTIVE
+    FOR ALL
+    TO anon, authenticated
+    USING (is_published = TRUE)
+    WITH CHECK (false);
 
 -- 4. Restrictive Deny-All Policies on Private Tables for Supabase Client Roles
 --    (Blocks anon & authenticated PostgREST reads/writes; Spring Boot JDBC backend

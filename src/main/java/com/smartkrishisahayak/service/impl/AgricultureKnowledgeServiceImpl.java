@@ -137,6 +137,7 @@ public class AgricultureKnowledgeServiceImpl implements AgricultureKnowledgeServ
         }
 
         if (includePlatformModules) {
+            appendCropCatalogSoilContext(sb, userQuery);
             appendWeatherAdvisoryContext(sb, userQuery, preferredLanguage, farmerDistrict);
             appendEquipmentAndIrrigationContext(sb, userQuery);
             appendDiseaseAdvisoryContext(sb, userQuery);
@@ -148,6 +149,59 @@ public class AgricultureKnowledgeServiceImpl implements AgricultureKnowledgeServ
             return null;
         }
         return result;
+    }
+
+    private void appendCropCatalogSoilContext(StringBuilder sb, String userQuery) {
+        String normalized = userQuery.toLowerCase();
+        boolean asksSoilOrCropChoice = normalized.contains("soil")
+                || normalized.contains("black")
+                || normalized.contains("regur")
+                || normalized.contains("suitable")
+                || normalized.contains("which crop")
+                || normalized.contains("जमीन")
+                || normalized.contains("माती")
+                || normalized.contains("काळ्या")
+                || normalized.contains("मिट्टी")
+                || normalized.contains("काली")
+                || normalized.contains("फसलें");
+        if (!asksSoilOrCropChoice) {
+            return;
+        }
+
+        List<Crop> allCrops = cropRepository.findAll();
+        if (allCrops == null || allCrops.isEmpty()) {
+            return;
+        }
+
+        boolean filterBlack = normalized.contains("black") || normalized.contains("regur")
+                || normalized.contains("काळ्या") || normalized.contains("काली");
+
+        List<Crop> matchedCrops = allCrops.stream()
+                .filter(c -> {
+                    if (!filterBlack) {
+                        return true;
+                    }
+                    String soil = c.getSoilRequirements() != null ? c.getSoilRequirements().toLowerCase() : "";
+                    String desc = c.getDescription() != null ? c.getDescription().toLowerCase() : "";
+                    return soil.contains("black") || soil.contains("vertisol") || soil.contains("loam") || desc.contains("black");
+                })
+                .collect(Collectors.toList());
+
+        if (matchedCrops.isEmpty()) {
+            matchedCrops = allCrops;
+        }
+
+        sb.append("\n=== VERIFIED CROP CATALOG SOIL & SEASON SUITABILITY ===\n");
+        for (Crop c : matchedCrops) {
+            sb.append(String.format("- %s (%s / %s) | Season: %s | Soil: %s | Water: %s | Notes: %s\n",
+                    c.getNameEn(),
+                    c.getNameMr(),
+                    c.getNameHi(),
+                    c.getSuitableSeason(),
+                    c.getSoilRequirements() != null ? c.getSoilRequirements() : "Well-drained agricultural soil",
+                    c.getWaterRequirement() != null ? c.getWaterRequirement() : "Moderate",
+                    c.getDescription() != null ? c.getDescription() : ""));
+        }
     }
 
     private void appendWeatherAdvisoryContext(StringBuilder sb, String userQuery,

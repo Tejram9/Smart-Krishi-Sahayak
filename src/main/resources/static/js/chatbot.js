@@ -11,7 +11,7 @@
  * - Standardized expert referral alert cards
  */
 document.addEventListener('DOMContentLoaded', async () => {
-  if (!(await Auth.requireAuthenticatedSession())) return;
+  if (!(await Auth.requireRoleSession('ROLE_FARMER'))) return;
 
   const ACTIVE_SESSION_STORAGE_KEY = 'sks_active_chat_session_id';
 

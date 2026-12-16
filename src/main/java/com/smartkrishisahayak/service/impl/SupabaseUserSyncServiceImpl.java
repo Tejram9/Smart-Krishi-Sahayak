@@ -40,6 +40,9 @@ public class SupabaseUserSyncServiceImpl implements SupabaseUserSyncService {
     @Value("${app.admin.email:admin@smartkrishi.gov.in}")
     private String configuredAdminEmail;
 
+    @Value("${app.supabase.anonymous-auth-enabled:false}")
+    private boolean anonymousAuthEnabled;
+
     @Autowired
     public SupabaseUserSyncServiceImpl(UserRepository userRepository, UserActivityService userActivityService) {
         this.userRepository = userRepository;
@@ -49,6 +52,9 @@ public class SupabaseUserSyncServiceImpl implements SupabaseUserSyncService {
     @Override
     @Transactional
     public UserPrincipal resolveAuthenticatedPrincipal(Jwt jwt) {
+        if (isAnonymousJwt(jwt) && !anonymousAuthEnabled) {
+            throw new DisabledException("Anonymous guest authentication is disabled. Please log in with an email and password.");
+        }
         User user = resolveOrProvisionUser(jwt);
         if (!user.isEnabled()) {
             throw new DisabledException("Your account has been disabled by an administrator.");
@@ -59,6 +65,10 @@ public class SupabaseUserSyncServiceImpl implements SupabaseUserSyncService {
     @Override
     @Transactional
     public UserProfileResponse syncAccount(Jwt jwt, SupabaseSyncRequest request, HttpServletRequest httpRequest) {
+        boolean isAnonymous = isAnonymousJwt(jwt);
+        if (isAnonymous && !anonymousAuthEnabled) {
+            throw new DisabledException("Anonymous guest authentication is disabled. Please log in with an email and password.");
+        }
         User user = resolveOrProvisionUser(jwt);
         if (!user.isEnabled()) {
             throw new DisabledException("Your account has been disabled by an administrator.");
@@ -98,7 +108,7 @@ public class SupabaseUserSyncServiceImpl implements SupabaseUserSyncService {
                     profile = new FarmerProfile();
                     profile.setUser(user);
                     profile.setState("Maharashtra");
-                    profile.setDistrict("Maharashtra");
+                    profile.setDistrict("Pune");
                     user.setFarmerProfile(profile);
                 }
                 if (hasAnyText(request.getState())) {
@@ -135,13 +145,14 @@ public class SupabaseUserSyncServiceImpl implements SupabaseUserSyncService {
             }
         }
 
-        return mapToUserProfileResponse(user);
+        return mapToUserProfileResponse(user, isAnonymous);
     }
 
     private User resolveOrProvisionUser(Jwt jwt) {
         UUID supabaseUserId = parseSubjectUuid(jwt);
-        String jwtEmail = normalizeEmail(jwt.getClaimAsString("email"));
-        boolean topLevelEmailVerified = Boolean.TRUE.equals(jwt.getClaim("email_verified"));
+        boolean isAnonymous = isAnonymousJwt(jwt);
+        String jwtEmail = isAnonymous ? null : normalizeEmail(jwt.getClaimAsString("email"));
+        boolean topLevelEmailVerified = !isAnonymous && Boolean.TRUE.equals(jwt.getClaim("email_verified"));
 
         Optional<User> existingByUuid = userRepository.findBySupabaseAuthUserId(supabaseUserId);
         if (existingByUuid.isPresent()) {
@@ -153,40 +164,48 @@ public class SupabaseUserSyncServiceImpl implements SupabaseUserSyncService {
                     existing = userRepository.save(existing);
                 }
             }
+            if (isAnonymous && existing.getFarmerProfile() == null) {
+                existing.setFarmerProfile(new FarmerProfile(existing, "Maharashtra", "Pune", null, null, null, null, null));
+                existing = userRepository.save(existing);
+            }
             return existing;
         }
 
-        // Check if this Supabase UUID is explicitly configured as the initial server-side admin identity
-        UUID adminUuid = parseOptionalUuid(configuredAdminSupabaseUserId);
-        if (adminUuid != null && adminUuid.equals(supabaseUserId)) {
-            Optional<User> unlinkedAdmin = findUnlinkedAdminByConfiguredEmail();
-            if (unlinkedAdmin.isPresent()) {
-                User admin = unlinkedAdmin.get();
-                admin.setSupabaseAuthUserId(supabaseUserId);
-                if (jwtEmail != null) {
-                    admin.setEmail(jwtEmail);
+        // Anonymous Supabase sessions must never link to pre-existing accounts; they always provision an isolated guest farmer.
+        if (!isAnonymous) {
+            // Check if this Supabase UUID is explicitly configured as the initial server-side admin identity
+            UUID adminUuid = parseOptionalUuid(configuredAdminSupabaseUserId);
+            if (adminUuid != null && adminUuid.equals(supabaseUserId)) {
+                Optional<User> unlinkedAdmin = findUnlinkedAdminByConfiguredEmail();
+                if (unlinkedAdmin.isPresent()) {
+                    User admin = unlinkedAdmin.get();
+                    admin.setSupabaseAuthUserId(supabaseUserId);
+                    if (jwtEmail != null) {
+                        admin.setEmail(jwtEmail);
+                    }
+                    return userRepository.save(admin);
                 }
-                return userRepository.save(admin);
+            }
+
+            // Link pre-existing unlinked user ONLY when top-level JWT email_verified is explicitly true
+            // (never from editable user_metadata, preventing account takeover via unverified email claims).
+            if (jwtEmail != null && topLevelEmailVerified) {
+                Optional<User> byEmail = userRepository.findByEmailIgnoreCase(jwtEmail);
+                if (byEmail.isPresent() && byEmail.get().getSupabaseAuthUserId() == null) {
+                    User linked = byEmail.get();
+                    linked.setSupabaseAuthUserId(supabaseUserId);
+                    return userRepository.save(linked);
+                }
             }
         }
 
-        // Link pre-existing unlinked user ONLY when top-level JWT email_verified is explicitly true
-        // (never from editable user_metadata, preventing account takeover via unverified email claims).
-        if (jwtEmail != null && topLevelEmailVerified) {
-            Optional<User> byEmail = userRepository.findByEmailIgnoreCase(jwtEmail);
-            if (byEmail.isPresent() && byEmail.get().getSupabaseAuthUserId() == null) {
-                User linked = byEmail.get();
-                linked.setSupabaseAuthUserId(supabaseUserId);
-                return userRepository.save(linked);
-            }
-        }
-
-        // Provision brand-new application user with server-enforced ROLE_FARMER
+        // Provision brand-new application user with server-enforced ROLE_FARMER (unless explicit admin UUID)
+        UUID adminUuid = !isAnonymous ? parseOptionalUuid(configuredAdminSupabaseUserId) : null;
         UserRole assignedRole = (adminUuid != null && adminUuid.equals(supabaseUserId))
                 ? UserRole.ROLE_ADMIN
                 : UserRole.ROLE_FARMER;
 
-        String defaultName = deriveFullName(jwt, jwtEmail);
+        String defaultName = deriveFullName(jwt, jwtEmail, isAnonymous);
         String uniqueSafeEmail = resolveNonConflictingEmail(jwtEmail);
         PreferredLanguage defaultLang = deriveLanguage(jwt);
 
@@ -199,10 +218,14 @@ public class SupabaseUserSyncServiceImpl implements SupabaseUserSyncService {
                 assignedRole
         );
 
+        if (isAnonymous) {
+            newUser.setFarmerProfile(new FarmerProfile(newUser, "Maharashtra", "Pune", null, null, null, null, null));
+        }
+
         try {
             User saved = userRepository.save(newUser);
-            log.info("Provisioned local user ID={} for Supabase Auth sub={} with role={}",
-                    saved.getId(), supabaseUserId, assignedRole);
+            log.info("Provisioned local user ID={} for Supabase Auth sub={} (anonymous={}) with role={}",
+                    saved.getId(), supabaseUserId, isAnonymous, assignedRole);
             return saved;
         } catch (DataIntegrityViolationException ex) {
             return userRepository.findBySupabaseAuthUserId(supabaseUserId)
@@ -259,7 +282,11 @@ public class SupabaseUserSyncServiceImpl implements SupabaseUserSyncService {
         return clean.isEmpty() ? null : clean;
     }
 
-    private static String deriveFullName(Jwt jwt, String email) {
+    private static boolean isAnonymousJwt(Jwt jwt) {
+        return jwt != null && Boolean.TRUE.equals(jwt.getClaim("is_anonymous"));
+    }
+
+    private static String deriveFullName(Jwt jwt, String email, boolean isAnonymous) {
         Object metaObj = jwt.getClaim("user_metadata");
         if (metaObj instanceof Map<?, ?> meta) {
             Object fn = meta.get("full_name");
@@ -279,7 +306,7 @@ public class SupabaseUserSyncServiceImpl implements SupabaseUserSyncService {
                 return localPart.length() > 100 ? localPart.substring(0, 100) : localPart;
             }
         }
-        return "Farmer User";
+        return isAnonymous ? "Guest Farmer" : "Farmer User";
     }
 
     private static PreferredLanguage deriveLanguage(Jwt jwt) {
@@ -300,7 +327,7 @@ public class SupabaseUserSyncServiceImpl implements SupabaseUserSyncService {
         return s != null && !s.trim().isEmpty();
     }
 
-    private UserProfileResponse mapToUserProfileResponse(User user) {
+    private UserProfileResponse mapToUserProfileResponse(User user, boolean isAnonymous) {
         UserProfileResponse response = new UserProfileResponse();
         response.setUserId(user.getId());
         response.setSupabaseAuthUserId(user.getSupabaseAuthUserId());
@@ -310,6 +337,7 @@ public class SupabaseUserSyncServiceImpl implements SupabaseUserSyncService {
         response.setPreferredLanguage(user.getPreferredLanguage());
         response.setRole(user.getRole());
         response.setEnabled(user.isEnabled());
+        response.setGuest(isAnonymous);
         response.setCreatedAt(user.getCreatedAt());
 
         if (user.getFarmerProfile() != null) {

@@ -180,7 +180,8 @@ const Auth = (() => {
         mobileNumber: userProfileData.mobileNumber,
         email: userProfileData.email,
         preferredLanguage: userProfileData.preferredLanguage,
-        role: userProfileData.role
+        role: userProfileData.role,
+        guest: Boolean(userProfileData.guest)
       }));
     }
   }
@@ -190,18 +191,24 @@ const Auth = (() => {
     try {
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(USER_KEY);
+      localStorage.removeItem(PENDING_PROFILE_KEY);
       localStorage.removeItem('sks_supabase_auth');
-      // Also clear any default Supabase SDK storage keys (sb-<ref>-auth-token)
+      // Also clear any default Supabase SDK storage keys (sb-<ref>-auth-token) and cached app session state
       const keysToRemove = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith('sb-') && k.endsWith('-auth-token')) {
+        if (k && ((k.startsWith('sb-') && k.endsWith('-auth-token')) || k.startsWith('sks_cache_'))) {
           keysToRemove.push(k);
         }
       }
       keysToRemove.forEach((k) => localStorage.removeItem(k));
     } catch (e) {
       // Ignore storage errors
+    }
+    try {
+      sessionStorage.removeItem('sks_active_chat_session_id');
+    } catch (e) {
+      // Ignore sessionStorage errors
     }
   }
 
@@ -272,8 +279,27 @@ const Auth = (() => {
     return user ? user.role : null;
   }
 
+  function isTokenExpiredClientHint(token) {
+    if (!token || typeof token !== 'string') return true;
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    try {
+      const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+      const payload = JSON.parse(atob(padded));
+      if (payload && typeof payload.exp === 'number') {
+        return (payload.exp * 1000) <= Date.now();
+      }
+    } catch (e) {
+      // Malformed payload
+      return true;
+    }
+    return false;
+  }
+
   function isAuthenticated() {
-    return !!getToken();
+    const token = getToken();
+    return Boolean(token && !isTokenExpiredClientHint(token));
   }
 
   function savePendingProfile(email, profilePayload) {
@@ -360,6 +386,12 @@ const Auth = (() => {
       throw new Error(error.message || 'Registration failed.');
     }
 
+    // When Supabase "Confirm email" + anti-enumeration are enabled, signing up an already-registered
+    // email returns a synthetic user with an empty identities array and no session instead of an error.
+    if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      throw new Error('An account with this email address already exists. Please log in instead.');
+    }
+
     const syncPayload = {
       fullName: formData.fullName,
       mobileNumber: formData.mobileNumber,
@@ -375,12 +407,18 @@ const Auth = (() => {
 
     if (data?.session?.access_token) {
       applySessionCache(data.session);
-      const profile = await syncAccountWithBackend(syncPayload, true, data.session.access_token);
-      return {
-        needsEmailVerification: false,
-        session: data.session,
-        profile
-      };
+      try {
+        const profile = await syncAccountWithBackend(syncPayload, true, data.session.access_token);
+        return {
+          needsEmailVerification: false,
+          session: data.session,
+          profile
+        };
+      } catch (syncErr) {
+        await client.auth.signOut().catch(() => {});
+        clearAuth();
+        throw syncErr;
+      }
     }
 
     savePendingProfile(email, syncPayload);
@@ -479,7 +517,7 @@ const Auth = (() => {
       if (session.expires_at && (session.expires_at * 1000) < (Date.now() + 30000)) {
         const refreshed = await refreshSession();
         if (!refreshed) {
-          await client.auth.signOut().catch(() => {});
+          await client.auth.signOut({ scope: 'global' }).catch(() => {});
           clearAuth();
           return null;
         }
@@ -502,28 +540,128 @@ const Auth = (() => {
     }
   }
 
-  async function requireAuthenticatedSession() {
+  let protectedGuardInstalled = false;
+
+  function installProtectedPageGuard(requiredRole = null) {
+    if (protectedGuardInstalled || typeof window === 'undefined') {
+      return;
+    }
+    protectedGuardInstalled = true;
+
+    const redirectToLogin = (reasonParam = 'logged_out=true') => {
+      try {
+        if (document.documentElement) {
+          document.documentElement.style.visibility = 'hidden';
+        }
+      } catch (e) {
+        // Ignore DOM errors
+      }
+      clearAuth();
+      window.location.replace(`/login.html?${reasonParam}`);
+    };
+
+    // Prevent returning to cached dashboard/protected pages via browser Back/Forward cache (bfcache)
+    window.addEventListener('pageshow', async (event) => {
+      const tokenPresent = isAuthenticated();
+      if (!event.persisted && tokenPresent) {
+        return;
+      }
+
+      try {
+        if (document.documentElement) {
+          document.documentElement.style.visibility = 'hidden';
+        }
+      } catch (e) {
+        // Ignore
+      }
+
+      if (!getToken()) {
+        redirectToLogin('logged_out=true');
+        return;
+      }
+
+      const session = await ensureSession();
+      if (!session) {
+        redirectToLogin('expired=true');
+        return;
+      }
+
+      if (requiredRole && getRole() !== requiredRole) {
+        redirectByRole(getRole());
+        return;
+      }
+
+      try {
+        if (document.documentElement) {
+          document.documentElement.style.visibility = '';
+        }
+      } catch (e) {
+        // Ignore
+      }
+    });
+
+    // If user signs out in another tab, immediately lock & redirect this tab
+    window.addEventListener('storage', (event) => {
+      if (event.key === TOKEN_KEY || event.key === 'sks_supabase_auth') {
+        if (!event.newValue) {
+          redirectToLogin('logged_out=true');
+        }
+      }
+    });
+  }
+
+  async function requireAuthenticatedSession(requiredRoleForGuard = null) {
+    try {
+      if (typeof document !== 'undefined' && document.documentElement) {
+        document.documentElement.style.visibility = 'hidden';
+      }
+    } catch (e) {
+      // Ignore
+    }
+    installProtectedPageGuard(requiredRoleForGuard);
+
     const session = await ensureSession();
     if (!session) {
       const redirect = encodeURIComponent(window.location.pathname + window.location.search);
-      window.location.href = `/login.html?redirect=${redirect}`;
+      window.location.replace(`/login.html?redirect=${redirect}`);
       return false;
+    }
+
+    if (!requiredRoleForGuard) {
+      try {
+        if (typeof document !== 'undefined' && document.documentElement) {
+          document.documentElement.style.visibility = '';
+        }
+      } catch (e) {
+        // Ignore
+      }
     }
     return true;
   }
 
   async function requireRoleSession(requiredRole) {
-    if (!(await requireAuthenticatedSession())) {
+    if (!(await requireAuthenticatedSession(requiredRole))) {
       return false;
     }
     const currentRole = getRole();
     if (currentRole !== requiredRole) {
       if (currentRole === 'ROLE_FARMER') {
-        window.location.href = '/farmer-dashboard.html?access_denied=true';
+        window.location.replace('/farmer-dashboard.html?access_denied=true');
+      } else if (currentRole === 'ROLE_ADMIN') {
+        window.location.replace('/admin-dashboard.html?access_denied=true');
       } else {
-        window.location.href = '/admin-dashboard.html?access_denied=true';
+        clearAuth();
+        window.location.replace('/login.html?expired=true');
       }
       return false;
+    }
+
+    try {
+      if (typeof document !== 'undefined' && document.documentElement) {
+        document.documentElement.style.visibility = '';
+      }
+    } catch (e) {
+      // Ignore
     }
     return true;
   }
@@ -531,42 +669,28 @@ const Auth = (() => {
   async function signOutSupabase() {
     try {
       const client = await getClient();
-      const { error } = await client.auth.signOut({ scope: 'local' });
-      if (error) {
-        console.warn('Supabase local sign-out notice:', error.message);
+      const signOutPromise = client.auth.signOut({ scope: 'global' });
+      const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve({ error: null }), 3000));
+      const result = await Promise.race([signOutPromise, timeoutPromise]);
+      if (result && result.error) {
+        console.warn('Supabase global sign-out notice:', result.error.message);
       }
     } catch (e) {
-      // Ignore client sign-out error
+      // Ignore sign-out network errors and ensure local tokens are still purged
     } finally {
       clearAuth();
     }
   }
 
-  async function logout(skipLogoutPage = false) {
-    const user = getCurrentUser();
-    if (user) {
-      try {
-        sessionStorage.setItem('sks_last_logged_out_user', JSON.stringify({
-          fullName: user.fullName || 'Farmer Brother / किसान भाई',
-          role: user.role || 'ROLE_FARMER',
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-        }));
-      } catch (e) {
-        // Ignore storage errors
-      }
-    }
-
+  async function logout() {
     const token = await getAccessToken();
 
-    // Clear client tokens immediately before network calls so no stale session can bounce
-    clearAuth();
-
-    // Record logout in backend audit logs while captured token is still valid
+    // 1. Record logout in backend audit logs while Bearer JWT is still active
     if (token) {
       try {
         const logoutUrl = typeof Api !== 'undefined' ? Api.formatUrl('/api/v1/auth/logout') : '/api/v1/auth/logout';
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timeoutId = controller ? setTimeout(() => controller.abort(), 1500) : null;
+        const timeoutId = controller ? setTimeout(() => controller.abort(), 2000) : null;
 
         await fetch(logoutUrl, {
           method: 'POST',
@@ -585,27 +709,26 @@ const Auth = (() => {
       }
     }
 
+    // 2. Call Supabase Auth signOut({ scope: 'global' }) BEFORE clearing local SDK storage,
+    //    so Supabase revokes the active session/refresh token, then wipe all local & session caches.
     await signOutSupabase();
 
-    if (skipLogoutPage) {
-      window.location.href = '/login.html?logout=true';
-    } else {
-      window.location.href = '/logout.html';
-    }
+    // 3. Replace history entry so browser Back cannot return to the protected dashboard
+    window.location.replace('/login.html?logged_out=true');
   }
 
   function redirectByRole(roleOverride) {
     const role = roleOverride || getRole();
     if (role === 'ROLE_ADMIN') {
-      window.location.href = '/admin-dashboard.html';
+      window.location.replace('/admin-dashboard.html');
     } else {
-      window.location.href = '/farmer-dashboard.html';
+      window.location.replace('/farmer-dashboard.html');
     }
   }
 
   function requireAuthentication() {
     if (!isAuthenticated()) {
-      window.location.href = '/login.html';
+      window.location.replace('/login.html');
       return false;
     }
     return true;
@@ -616,9 +739,12 @@ const Auth = (() => {
     const currentRole = getRole();
     if (currentRole !== requiredRole) {
       if (currentRole === 'ROLE_FARMER') {
-        window.location.href = '/farmer-dashboard.html?access_denied=true';
+        window.location.replace('/farmer-dashboard.html?access_denied=true');
+      } else if (currentRole === 'ROLE_ADMIN') {
+        window.location.replace('/admin-dashboard.html?access_denied=true');
       } else {
-        window.location.href = '/admin-dashboard.html?access_denied=true';
+        clearAuth();
+        window.location.replace('/login.html?expired=true');
       }
       return false;
     }

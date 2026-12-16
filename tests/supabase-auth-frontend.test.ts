@@ -38,12 +38,27 @@ describe('Frontend Supabase Auth Integration & Security Boundaries', () => {
     expect(authJs).toContain('getSession');
     expect(authJs).toContain('refreshSession');
     expect(authJs).toContain('onAuthStateChange');
-    expect(authJs).toContain("signOut({ scope: 'local' })");
+    expect(authJs).toContain("signOut({ scope: 'global' })");
+    expect(authJs).toContain('identities.length === 0');
+    expect(authJs).toContain('pageshow');
+    expect(authJs).toContain('window.location.replace');
+    expect(authJs).not.toContain('signInAnonymously');
+    expect(authJs).not.toContain('signInAsGuest');
     expect(authJs).toContain('/api/v1/auth/sync');
+
+    const loginHtml = fs.readFileSync(path.join(staticHtmlDir, 'login.html'), 'utf8');
+    expect(loginHtml).not.toContain('btnContinueGuest');
+    expect(loginHtml).not.toContain('Continue Without Login');
+
+    const loginJs = fs.readFileSync(path.join(staticJsDir, 'login.js'), 'utf8');
+    expect(loginJs).not.toContain('btnContinueGuest');
+    expect(loginJs).not.toContain('signInAsGuest');
 
     const apiJs = fs.readFileSync(path.join(staticJsDir, 'api.js'), 'utf8');
     expect(apiJs).toContain('getAccessToken');
     expect(apiJs).toContain('refreshSession');
+    expect(apiJs).toContain('window.location.replace');
+    expect(apiJs).toContain('.vercel.app');
 
     const forgotJs = fs.readFileSync(path.join(staticJsDir, 'forgot-password.js'), 'utf8');
     expect(forgotJs).toContain('PASSWORD_RECOVERY');
@@ -51,11 +66,13 @@ describe('Frontend Supabase Auth Integration & Security Boundaries', () => {
     expect(forgotJs).toContain('updatePassword');
   });
 
-  test('protected pages require verified Supabase session and contain no hardcoded passwords or admin secrets', () => {
-    for (const file of ['farmer-dashboard.js', 'admin-dashboard.js', 'my-farm.js', 'reports.js', 'chatbot.js']) {
+  test('protected pages require role-scoped verified Supabase session and contain no hardcoded passwords or admin secrets', () => {
+    for (const file of ['farmer-dashboard.js', 'my-farm.js', 'reports.js', 'chatbot.js']) {
       const js = fs.readFileSync(path.join(staticJsDir, file), 'utf8');
-      expect(js).toMatch(/require(?:Authenticated|Role)Session/);
+      expect(js).toContain("requireRoleSession('ROLE_FARMER')");
     }
+    const adminJs = fs.readFileSync(path.join(staticJsDir, 'admin-dashboard.js'), 'utf8');
+    expect(adminJs).toContain("requireRoleSession('ROLE_ADMIN')");
 
     const forbiddenSecrets = [
       'KisanAdmin@2026',

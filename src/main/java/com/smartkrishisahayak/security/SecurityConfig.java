@@ -67,10 +67,13 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        List<String> originPatterns = Arrays.stream(allowedOriginsConfig.split(","))
+        List<String> originPatterns = new java.util.ArrayList<>(Arrays.stream(allowedOriginsConfig.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
-                .collect(Collectors.toList());
+                .collect(Collectors.toList()));
+        if (!originPatterns.contains("https://*.vercel.app")) {
+            originPatterns.add("https://*.vercel.app");
+        }
         configuration.setAllowedOriginPatterns(originPatterns);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(List.of("*"));
@@ -89,7 +92,7 @@ public class SecurityConfig {
             JwtDecoder jwtDecoder,
             SupabaseJwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
         String supabaseConnectOrigin = resolveSafeOrigin(supabaseProperties.resolveBaseUrl());
-        String connectSrc = "'self' https://smart-krishi-sahayak-86ks.vercel.app https://generativelanguage.googleapis.com https://api.open-meteo.com https://*.supabase.co wss://*.supabase.co"
+        String connectSrc = "'self' https://smart-krishi-sahayak-86ks.vercel.app https://*.vercel.app https://generativelanguage.googleapis.com https://api.open-meteo.com https://*.supabase.co wss://*.supabase.co"
                 + (supabaseConnectOrigin.isEmpty() ? "" : " " + supabaseConnectOrigin);
 
         http
@@ -145,7 +148,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/reset-password").permitAll()
                         .requestMatchers("/", "/*.html", "/css/**", "/js/**", "/lang/**", "/assets/**", "/images/**", "/favicon.ico").permitAll()
 
-                        // Admin Protected Endpoints
+                        // Farmer & Admin Protected Endpoints
+                        .requestMatchers("/api/v1/farmer/**").hasAuthority("ROLE_FARMER")
                         .requestMatchers("/api/v1/admin/**").hasAuthority("ROLE_ADMIN")
 
                         // All Other Endpoints require a verified Supabase Auth JWT

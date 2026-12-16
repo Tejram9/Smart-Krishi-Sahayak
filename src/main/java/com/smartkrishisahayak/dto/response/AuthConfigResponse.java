@@ -9,15 +9,18 @@ public class AuthConfigResponse {
     private String supabasePublishableKey;
     private String authProvider;
     private boolean phoneAuthEnabled;
+    private boolean anonymousAuthEnabled;
 
     public AuthConfigResponse() {
     }
 
-    public AuthConfigResponse(String supabaseUrl, String supabasePublishableKey, String authProvider, boolean phoneAuthEnabled) {
+    public AuthConfigResponse(String supabaseUrl, String supabasePublishableKey, String authProvider,
+                              boolean phoneAuthEnabled, boolean anonymousAuthEnabled) {
         this.supabaseUrl = supabaseUrl;
         this.supabasePublishableKey = supabasePublishableKey;
         this.authProvider = authProvider;
         this.phoneAuthEnabled = phoneAuthEnabled;
+        this.anonymousAuthEnabled = anonymousAuthEnabled;
     }
 
     public String getSupabaseUrl() {
@@ -50,5 +53,13 @@ public class AuthConfigResponse {
 
     public void setPhoneAuthEnabled(boolean phoneAuthEnabled) {
         this.phoneAuthEnabled = phoneAuthEnabled;
+    }
+
+    public boolean isAnonymousAuthEnabled() {
+        return anonymousAuthEnabled;
+    }
+
+    public void setAnonymousAuthEnabled(boolean anonymousAuthEnabled) {
+        this.anonymousAuthEnabled = anonymousAuthEnabled;
     }
 }

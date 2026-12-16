@@ -17,6 +17,7 @@ public class UserProfileResponse {
     private PreferredLanguage preferredLanguage;
     private UserRole role;
     private boolean enabled;
+    private boolean guest;
     private LocalDateTime createdAt;
     
     // Farmer profile fields
@@ -94,6 +95,14 @@ public class UserProfileResponse {
 
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
+    }
+
+    public boolean isGuest() {
+        return guest;
+    }
+
+    public void setGuest(boolean guest) {
+        this.guest = guest;
     }
 
     public LocalDateTime getCreatedAt() {

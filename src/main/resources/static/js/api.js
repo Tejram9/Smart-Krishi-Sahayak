@@ -16,6 +16,7 @@ const Api = (() => {
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
       const host = parsed.hostname.toLowerCase();
       if (host === window.location.hostname.toLowerCase()) return true;
+      if (parsed.protocol === 'https:' && host.endsWith('.vercel.app')) return true;
       return ALLOWED_BACKEND_HOSTS.has(host);
     } catch (e) {
       return false;
@@ -97,7 +98,7 @@ const Api = (() => {
         currentPath.endsWith('admin-register.html') ||
         currentPath === '/' || currentPath === '';
     if (!isPublicPage) {
-      window.location.href = '/login.html?expired=true';
+      window.location.replace('/login.html?expired=true');
     }
   }
 

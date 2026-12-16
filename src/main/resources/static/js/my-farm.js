@@ -5,7 +5,7 @@
  * farmer's personal profile and farm details across EN, MR, and HI.
  */
 document.addEventListener('DOMContentLoaded', async () => {
-  if (!(await Auth.requireAuthenticatedSession())) return;
+  if (!(await Auth.requireRoleSession('ROLE_FARMER'))) return;
 
   // DOM Elements
   const farmLoadingState = document.getElementById('farmLoadingState');

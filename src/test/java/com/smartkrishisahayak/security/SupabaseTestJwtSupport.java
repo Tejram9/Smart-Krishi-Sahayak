@@ -76,23 +76,27 @@ public class SupabaseTestJwtSupport {
     }
 
     public static String mintTokenWithUserMetadata(UUID supabaseUserId, String email, Map<String, Object> userMetadata) {
-        return mintToken(supabaseUserId, email, true, Instant.now().plusSeconds(3600), TEST_ISSUER, TEST_AUDIENCE, userMetadata, KEY_PAIR);
+        return mintToken(supabaseUserId, email, true, Instant.now().plusSeconds(3600), TEST_ISSUER, TEST_AUDIENCE, userMetadata, false, KEY_PAIR);
+    }
+
+    public static String mintAnonymousToken(UUID supabaseUserId) {
+        return mintToken(supabaseUserId, "", false, Instant.now().plusSeconds(3600), TEST_ISSUER, TEST_AUDIENCE, Map.of("full_name", "Guest Farmer"), true, KEY_PAIR);
     }
 
     public static String mintExpiredToken(UUID supabaseUserId, String email) {
-        return mintToken(supabaseUserId, email, true, Instant.now().minusSeconds(300), TEST_ISSUER, TEST_AUDIENCE, null, KEY_PAIR);
+        return mintToken(supabaseUserId, email, true, Instant.now().minusSeconds(300), TEST_ISSUER, TEST_AUDIENCE, null, false, KEY_PAIR);
     }
 
     public static String mintWrongIssuerToken(UUID supabaseUserId, String email) {
-        return mintToken(supabaseUserId, email, true, Instant.now().plusSeconds(3600), "https://evil-issuer.example.com/auth/v1", TEST_AUDIENCE, null, KEY_PAIR);
+        return mintToken(supabaseUserId, email, true, Instant.now().plusSeconds(3600), "https://evil-issuer.example.com/auth/v1", TEST_AUDIENCE, null, false, KEY_PAIR);
     }
 
     public static String mintWrongAudienceToken(UUID supabaseUserId, String email) {
-        return mintToken(supabaseUserId, email, true, Instant.now().plusSeconds(3600), TEST_ISSUER, "wrong-audience", null, KEY_PAIR);
+        return mintToken(supabaseUserId, email, true, Instant.now().plusSeconds(3600), TEST_ISSUER, "wrong-audience", null, false, KEY_PAIR);
     }
 
     public static String mintUntrustedSignatureToken(UUID supabaseUserId, String email) {
-        return mintToken(supabaseUserId, email, true, Instant.now().plusSeconds(3600), TEST_ISSUER, TEST_AUDIENCE, null, UNTRUSTED_KEY_PAIR);
+        return mintToken(supabaseUserId, email, true, Instant.now().plusSeconds(3600), TEST_ISSUER, TEST_AUDIENCE, null, false, UNTRUSTED_KEY_PAIR);
     }
 
     public static String mintToken(
@@ -104,6 +108,19 @@ public class SupabaseTestJwtSupport {
             String audience,
             Map<String, Object> userMetadata,
             KeyPair signingKeyPair) {
+        return mintToken(supabaseUserId, email, emailVerified, expiresAt, issuer, audience, userMetadata, false, signingKeyPair);
+    }
+
+    public static String mintToken(
+            UUID supabaseUserId,
+            String email,
+            boolean emailVerified,
+            Instant expiresAt,
+            String issuer,
+            String audience,
+            Map<String, Object> userMetadata,
+            boolean isAnonymous,
+            KeyPair signingKeyPair) {
         try {
             JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder()
                     .subject(supabaseUserId.toString())
@@ -112,6 +129,7 @@ public class SupabaseTestJwtSupport {
                     .issueTime(Date.from(Instant.now().minusSeconds(5)))
                     .expirationTime(Date.from(expiresAt))
                     .claim("role", "authenticated")
+                    .claim("is_anonymous", isAnonymous)
                     .claim("email_verified", emailVerified);
 
             if (email != null) {

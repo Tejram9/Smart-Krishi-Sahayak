@@ -14,6 +14,7 @@ public class SupabaseProperties {
     private String audience = "authenticated";
     private String jwtSecret = "";
     private boolean phoneAuthEnabled = false;
+    private boolean anonymousAuthEnabled = false;
 
     public String getUrl() {
         return url;
@@ -69,6 +70,14 @@ public class SupabaseProperties {
 
     public void setPhoneAuthEnabled(boolean phoneAuthEnabled) {
         this.phoneAuthEnabled = phoneAuthEnabled;
+    }
+
+    public boolean isAnonymousAuthEnabled() {
+        return anonymousAuthEnabled;
+    }
+
+    public void setAnonymousAuthEnabled(boolean anonymousAuthEnabled) {
+        this.anonymousAuthEnabled = anonymousAuthEnabled;
     }
 
     public String resolveBaseUrl() {

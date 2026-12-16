@@ -26,6 +26,7 @@ app:
     issuer: "https://test-project.supabase.co/auth/v1"
     audience: "authenticated"
     phone-auth-enabled: false
+    anonymous-auth-enabled: false
   security:
     rate-limiting:
       enabled: false

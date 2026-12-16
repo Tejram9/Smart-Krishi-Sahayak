@@ -209,4 +209,141 @@ class AuthIntegrationTest {
                         .content("{}"))
                 .andExpect(status().isGone());
     }
+
+    @Test
+    @DisplayName("8. Anonymous tokens are rejected (401) and real login/logout & role isolation work end-to-end")
+    void testAnonymousRejectedAndRealLoginLogoutIsolation() throws Exception {
+        UUID guestUid = UUID.randomUUID();
+        String guestToken = SupabaseTestJwtSupport.mintAnonymousToken(guestUid);
+
+        // 1. Anonymous guest JWT is rejected when anonymousAuthEnabled=false
+        mockMvc.perform(post("/api/v1/auth/sync")
+                        .header("Authorization", "Bearer " + guestToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false));
+
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + guestToken))
+                .andExpect(status().isUnauthorized());
+
+        // 2. Valid farmer login sync + profile + logout audit closure
+        UUID farmerUid = UUID.randomUUID();
+        String farmerToken = SupabaseTestJwtSupport.mintToken(farmerUid, "suresh.farmer@example.com");
+
+        SupabaseSyncRequest syncReq = new SupabaseSyncRequest();
+        syncReq.setFullName("Suresh Deshmukh");
+        syncReq.setMobileNumber("9822112233");
+        syncReq.setPreferredLanguage(PreferredLanguage.MR);
+        syncReq.setState("Maharashtra");
+        syncReq.setDistrict("Satara");
+        syncReq.setRecordLogin(true);
+
+        mockMvc.perform(post("/api/v1/auth/sync")
+                        .header("Authorization", "Bearer " + farmerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(syncReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.role").value("ROLE_FARMER"))
+                .andExpect(jsonPath("$.data.district").value("Satara"));
+
+        mockMvc.perform(get("/api/v1/farmer/profile")
+                        .header("Authorization", "Bearer " + farmerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.district").value("Satara"));
+
+        // 3. Farmer cannot access admin APIs (403); Admin cannot access farmer-only profile API (403)
+        User adminUser = userRepository.findByRole(UserRole.ROLE_ADMIN).stream().findFirst().orElseGet(() ->
+                userRepository.save(new User(UUID.randomUUID(), "Admin User", "admin.iso@smartkrishi.gov.in", "9999999997", PreferredLanguage.EN, UserRole.ROLE_ADMIN))
+        );
+        if (adminUser.getSupabaseAuthUserId() == null) {
+            adminUser.setSupabaseAuthUserId(UUID.randomUUID());
+            adminUser = userRepository.save(adminUser);
+        }
+        String adminToken = SupabaseTestJwtSupport.mintToken(adminUser);
+
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .header("Authorization", "Bearer " + farmerToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/farmer/profile")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        // 4. Logout closes active session audit row cleanly
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + farmerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data").value("LOGGED_OUT"));
+
+        User syncedFarmer = userRepository.findBySupabaseAuthUserId(farmerUid).orElseThrow();
+        assertThat(userLoginActivityRepository.findByUserIdOrderByLoginTimeDesc(syncedFarmer.getId()))
+                .isNotEmpty()
+                .allSatisfy(act -> assertThat(act.getLogoutTime()).isNotNull());
+
+        // 5. Unauthenticated access to protected routes is rejected (401)
+        mockMvc.perform(get("/api/v1/farmer/profile")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/admin/users")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("9. Repeat login after logout retrieves the exact same user and profile without duplicating rows")
+    void testRepeatLoginPreservesSingleUserAndProfile() throws Exception {
+        UUID farmerUid = UUID.randomUUID();
+        String firstToken = SupabaseTestJwtSupport.mintToken(farmerUid, "kavita.patil@example.com");
+
+        SupabaseSyncRequest registrationSync = new SupabaseSyncRequest();
+        registrationSync.setFullName("Kavita Patil");
+        registrationSync.setMobileNumber("9811223344");
+        registrationSync.setPreferredLanguage(PreferredLanguage.MR);
+        registrationSync.setState("Maharashtra");
+        registrationSync.setDistrict("Kolhapur");
+        registrationSync.setTaluka("Karvir");
+        registrationSync.setPrimaryCrops("Sugarcane, Soybean");
+        registrationSync.setRecordLogin(true);
+
+        mockMvc.perform(post("/api/v1/auth/sync")
+                        .header("Authorization", "Bearer " + firstToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(registrationSync)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.district").value("Kolhapur"))
+                .andExpect(jsonPath("$.data.primaryCrops").value("Sugarcane, Soybean"));
+
+        User initialUser = userRepository.findBySupabaseAuthUserId(farmerUid).orElseThrow();
+        long initialCount = userRepository.count();
+
+        // Logout closes initial login activity
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .header("Authorization", "Bearer " + firstToken))
+                .andExpect(status().isOk());
+
+        // Subsequent login from another browser/device with empty sync payload ({}, recordLogin=true)
+        String secondToken = SupabaseTestJwtSupport.mintToken(farmerUid, "kavita.patil@example.com");
+        SupabaseSyncRequest subsequentLoginSync = new SupabaseSyncRequest();
+        subsequentLoginSync.setRecordLogin(true);
+
+        mockMvc.perform(post("/api/v1/auth/sync")
+                        .header("Authorization", "Bearer " + secondToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(subsequentLoginSync)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.userId").value(initialUser.getId()))
+                .andExpect(jsonPath("$.data.fullName").value("Kavita Patil"))
+                .andExpect(jsonPath("$.data.mobileNumber").value("9811223344"))
+                .andExpect(jsonPath("$.data.district").value("Kolhapur"))
+                .andExpect(jsonPath("$.data.taluka").value("Karvir"))
+                .andExpect(jsonPath("$.data.primaryCrops").value("Sugarcane, Soybean"));
+
+        assertThat(userRepository.count()).isEqualTo(initialCount);
+        assertThat(userLoginActivityRepository.findByUserIdOrderByLoginTimeDesc(initialUser.getId()))
+                .hasSize(2);
+    }
 }
