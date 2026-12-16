@@ -1,7 +1,7 @@
 /**
- * Smart Krishi Sahayak - Password Recovery Controller
+ * Smart Krishi Sahayak - Password Recovery Controller (Supabase Auth)
  */
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   const step1Container = document.getElementById('step1Container');
   const step2Container = document.getElementById('step2Container');
   const forgotPasswordForm = document.getElementById('forgotPasswordForm');
@@ -12,44 +12,56 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnResetPassword = document.getElementById('btnResetPassword');
   const btnBackToStep1 = document.getElementById('btnBackToStep1');
 
-  let currentIdentifier = '';
+  function activateRecoveryStep(message) {
+    if (step1Container) step1Container.style.display = 'none';
+    if (step2Container) step2Container.style.display = 'block';
+    if (message) {
+      showAlert(alertBannerStep2, message, 'info');
+    }
+  }
+
+  Auth.onAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      activateRecoveryStep('Recovery session verified! Enter your new password below.');
+    }
+  });
+
+  // Initialize Supabase client so URL recovery tokens / PKCE code are automatically detected
+  try {
+    const hashOrQuery = window.location.hash + window.location.search;
+    const isRecoveryRedirect = hashOrQuery.includes('type=recovery') || hashOrQuery.includes('code=');
+    const client = await Auth.getClient();
+    const { data } = await client.auth.getSession();
+    if (isRecoveryRedirect && data?.session) {
+      activateRecoveryStep('Recovery link verified! Enter your new password below.');
+    }
+  } catch (err) {
+    console.warn('Supabase password recovery initialization note:', err);
+  }
 
   if (forgotPasswordForm) {
     forgotPasswordForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       hideAlert(alertBannerStep1);
 
-      const identifier = document.getElementById('recoveryIdentifier').value.trim();
-      if (!identifier) {
-        showAlert(alertBannerStep1, 'Please enter your registered mobile number or email.', 'danger');
+      const email = document.getElementById('recoveryIdentifier').value.trim();
+      if (!email || !email.includes('@')) {
+        showAlert(alertBannerStep1, 'Please enter your registered email address.', 'danger');
         return;
       }
 
       Utils.setLoadingButton(btnSendOtp, true);
 
       try {
-        const response = await Api.post('/api/v1/auth/forgot-password', {
-          mobileNumberOrEmail: identifier
-        });
-
-        currentIdentifier = identifier;
-
-        // Transition to Step 2
-        step1Container.style.display = 'none';
-        step2Container.style.display = 'block';
-        showAlert(alertBannerStep2,
-          'Recovery code generated! Please check your server console log (or SMS/Email) and enter the 6-digit OTP below.',
+        await Auth.sendPasswordResetEmail(email);
+        showAlert(
+          alertBannerStep1,
+          'If an account exists for this email address, a password reset link has been sent. Check your inbox and spam folder.',
           'success'
         );
-
-        const otpInput = document.getElementById('otpCode');
-        if (otpInput) {
-          otpInput.value = '';
-          otpInput.focus();
-        }
       } catch (error) {
-        console.error('Password reset request error:', error);
-        showAlert(alertBannerStep1, error.message || 'Unable to process recovery request.', 'danger');
+        console.error('Supabase password reset request error:', error);
+        showAlert(alertBannerStep1, error.message || 'Unable to send password recovery email.', 'danger');
       } finally {
         Utils.setLoadingButton(btnSendOtp, false);
       }
@@ -58,8 +70,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnBackToStep1) {
     btnBackToStep1.addEventListener('click', () => {
-      step2Container.style.display = 'none';
-      step1Container.style.display = 'block';
+      if (step2Container) step2Container.style.display = 'none';
+      if (step1Container) step1Container.style.display = 'block';
       hideAlert(alertBannerStep2);
       hideAlert(alertBannerStep1);
     });
@@ -70,11 +82,10 @@ document.addEventListener('DOMContentLoaded', () => {
       e.preventDefault();
       hideAlert(alertBannerStep2);
 
-      const otpCode = document.getElementById('otpCode').value.trim();
       const newPassword = document.getElementById('newPassword').value;
       const confirmPassword = document.getElementById('confirmPassword').value;
 
-      if (!otpCode || !newPassword || !confirmPassword) {
+      if (!newPassword || !confirmPassword) {
         showAlert(alertBannerStep2, 'Please fill in all required fields.', 'danger');
         return;
       }
@@ -92,23 +103,15 @@ document.addEventListener('DOMContentLoaded', () => {
       Utils.setLoadingButton(btnResetPassword, true);
 
       try {
-        const response = await Api.post('/api/v1/auth/reset-password', {
-          mobileNumberOrEmail: currentIdentifier,
-          tokenOrOtp: otpCode,
-          newPassword: newPassword
-        });
-
-        if (response && response.success) {
-          showAlert(alertBannerStep2, 'Password successfully reset! Redirecting to login...', 'success');
-          setTimeout(() => {
-            window.location.href = 'login.html';
-          }, 1500);
-        } else {
-          showAlert(alertBannerStep2, response?.message || 'Password reset failed.', 'danger');
-        }
+        await Auth.updatePassword(newPassword);
+        await Auth.signOutSupabase();
+        showAlert(alertBannerStep2, 'Password updated successfully! Redirecting to login...', 'success');
+        setTimeout(() => {
+          window.location.href = '/login.html?reset=true';
+        }, 1200);
       } catch (error) {
-        console.error('Reset password error:', error);
-        showAlert(alertBannerStep2, error.message || 'Invalid or expired OTP code.', 'danger');
+        console.error('Update password error:', error);
+        showAlert(alertBannerStep2, error.message || 'Unable to update password. Please request a fresh recovery link.', 'danger');
       } finally {
         Utils.setLoadingButton(btnResetPassword, false);
       }

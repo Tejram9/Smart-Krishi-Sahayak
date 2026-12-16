@@ -58,7 +58,7 @@
   "reg_fullname_placeholder": "तुमचे पूर्ण नाव प्रविष्ट करा",
   "reg_mobile": "मोबाईल नंबर",
   "reg_mobile_placeholder": "१० अंकी मोबाईल नंबर",
-  "reg_email": "ईमेल (पर्यायी)",
+  "reg_email": "ईमेल पत्ता",
   "reg_email_placeholder": "example@domain.com",
   "reg_password": "पासवर्ड",
   "reg_password_placeholder": "किमान ६ अक्षरे/अंक",

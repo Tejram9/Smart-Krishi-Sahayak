@@ -58,7 +58,7 @@
   "reg_fullname_placeholder": "Enter your full name",
   "reg_mobile": "Mobile Number",
   "reg_mobile_placeholder": "10-digit mobile number",
-  "reg_email": "Email Address (Optional)",
+  "reg_email": "Email Address",
   "reg_email_placeholder": "example@domain.com",
   "reg_password": "Password",
   "reg_password_placeholder": "Minimum 6 characters",

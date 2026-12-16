@@ -4,7 +4,7 @@ import com.smartkrishisahayak.entity.User;
 import com.smartkrishisahayak.entity.enums.PreferredLanguage;
 import com.smartkrishisahayak.entity.enums.UserRole;
 import com.smartkrishisahayak.repository.UserRepository;
-import com.smartkrishisahayak.security.JwtService;
+import com.smartkrishisahayak.security.SupabaseTestJwtSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,10 +13,11 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -34,12 +35,6 @@ class DiseaseDetectionControllerTest {
     @Autowired
     private UserRepository userRepository;
 
-    @Autowired
-    private JwtService jwtService;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
-
     private User farmer;
     private User admin;
     private String farmerToken;
@@ -47,21 +42,25 @@ class DiseaseDetectionControllerTest {
 
     @BeforeEach
     void setUp() {
-        farmer = userRepository.findByMobileNumber("9876543210").orElseGet(() -> {
-            User u = new User("Ramesh Patil", "9876543210",
-                    passwordEncoder.encode("Password@123"), PreferredLanguage.MR, UserRole.ROLE_FARMER);
-            u.setEmail("ramesh@test.com");
-            return userRepository.save(u);
-        });
-        farmerToken = jwtService.generateTokenFromUserId(farmer.getId(), farmer.getRole().name(), farmer.getMobileNumber());
+        farmer = userRepository.findByMobileNumber("9876543210").orElseGet(() ->
+                userRepository.save(new User(UUID.randomUUID(), "Ramesh Patil", "ramesh@test.com",
+                        "9876543210", PreferredLanguage.MR, UserRole.ROLE_FARMER))
+        );
+        if (farmer.getSupabaseAuthUserId() == null) {
+            farmer.setSupabaseAuthUserId(UUID.randomUUID());
+            farmer = userRepository.save(farmer);
+        }
+        farmerToken = SupabaseTestJwtSupport.mintToken(farmer);
 
-        admin = userRepository.findByMobileNumber("9999999999").orElseGet(() -> {
-            User u = new User("System Admin", "9999999999",
-                    passwordEncoder.encode("Admin@123"), PreferredLanguage.EN, UserRole.ROLE_ADMIN);
-            u.setEmail("admin@test.com");
-            return userRepository.save(u);
-        });
-        adminToken = jwtService.generateTokenFromUserId(admin.getId(), admin.getRole().name(), admin.getMobileNumber());
+        admin = userRepository.findByMobileNumber("9999999999").orElseGet(() ->
+                userRepository.save(new User(UUID.randomUUID(), "System Admin", "admin@test.com",
+                        "9999999999", PreferredLanguage.EN, UserRole.ROLE_ADMIN))
+        );
+        if (admin.getSupabaseAuthUserId() == null) {
+            admin.setSupabaseAuthUserId(UUID.randomUUID());
+            admin = userRepository.save(admin);
+        }
+        adminToken = SupabaseTestJwtSupport.mintToken(admin);
     }
 
     @Test

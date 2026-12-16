@@ -859,7 +859,9 @@ const CropDiseaseAdvisoryApp = (() => {
       e.preventDefault();
       if (!resultEl) return;
 
-      const token = (typeof Auth !== 'undefined' && Auth.getToken) ? Auth.getToken() : null;
+      const token = (typeof Auth !== 'undefined' && Auth.getAccessToken)
+        ? await Auth.getAccessToken()
+        : ((typeof Auth !== 'undefined' && Auth.getToken) ? Auth.getToken() : null);
       if (!token) {
         resultEl.classList.remove('d-none');
         resultEl.innerHTML = `

@@ -11,25 +11,7 @@
  * - Standardized expert referral alert cards
  */
 document.addEventListener('DOMContentLoaded', async () => {
-  if (!Auth.isAuthenticated()) {
-    // Attempt automatic seamless login for demo/guest farmer on Vercel
-    try {
-      const demoRes = await Api.post('/api/v1/auth/login', {
-        mobileNumberOrEmail: '9876543210',
-        password: 'Farmer@123',
-        expectedRole: 'ROLE_FARMER'
-      }, false);
-      if (demoRes && demoRes.success && demoRes.data) {
-        Auth.setAuth(demoRes.data);
-      } else {
-        window.location.href = 'login.html?redirect=chatbot.html';
-        return;
-      }
-    } catch (e) {
-      window.location.href = 'login.html?redirect=chatbot.html';
-      return;
-    }
-  }
+  if (!(await Auth.requireAuthenticatedSession())) return;
 
   const ACTIVE_SESSION_STORAGE_KEY = 'sks_active_chat_session_id';
 

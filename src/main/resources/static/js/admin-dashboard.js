@@ -9,8 +9,8 @@
  * - User Login & Session Activity Trail with Timeout & Duration Tracking
  */
 document.addEventListener('DOMContentLoaded', async () => {
-  // Enforce ADMIN role requirement
-  if (!Auth.requireRole('ROLE_ADMIN')) return;
+  // Enforce ADMIN role requirement using verified Supabase session
+  if (!(await Auth.requireRoleSession('ROLE_ADMIN'))) return;
 
   const profileLoading = document.getElementById('profileLoading');
   const profileContent = document.getElementById('profileContent');

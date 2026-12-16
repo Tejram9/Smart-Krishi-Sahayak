@@ -2,17 +2,6 @@
  * Smart Krishi Sahayak - Centralized API Service
  */
 const Api = (() => {
-  /**
-   * Resolves the configured API Base URL using the following priority order:
-   * 1. URL search parameter override (?apiUrl=... or ?api_url=...) which auto-persists to localStorage
-   * 2. Runtime localStorage override ('sks_api_base_url')
-   * 3. window.APP_CONFIG.API_BASE_URL (from config.js or inline script)
-   * 4. Automatic local development detection:
-   *    - If running on localhost / 127.0.0.1 on a non-backend port (e.g. 3000, 5500),
-   *      automatically points to local Spring Boot backend 'http://localhost:8080'.
-   *    - If running on port 8080 (served directly by Spring Boot), uses relative path ''.
-   * 5. Default: '' (relative URL, ideal for same-origin or Vercel rewrites)
-   */
   const ALLOWED_BACKEND_HOSTS = new Set([
     'localhost',
     '127.0.0.1',
@@ -35,7 +24,6 @@ const Api = (() => {
 
   function getBaseUrl() {
     if (typeof window !== 'undefined' && window.location) {
-      // 1. Check URL query parameter override (?apiUrl=...) with strict origin validation
       try {
         const urlParams = new URLSearchParams(window.location.search);
         const queryApiUrl = urlParams.get('apiUrl') || urlParams.get('api_url');
@@ -45,15 +33,13 @@ const Api = (() => {
             localStorage.setItem('sks_api_base_url', sanitized);
             return sanitized;
           } else {
-            console.warn('Rejected untrusted API Base URL from query parameter:', queryApiUrl);
             localStorage.removeItem('sks_api_base_url');
           }
         }
       } catch (e) {
-        // Silently ignore URL parameter extraction error
+        // Ignore query parsing error
       }
 
-      // 2. Check localStorage override with strict origin validation
       try {
         const stored = localStorage.getItem('sks_api_base_url');
         if (stored && stored.trim() !== '') {
@@ -65,10 +51,9 @@ const Api = (() => {
           }
         }
       } catch (e) {
-        // Silently ignore localStorage access error
+        // Ignore storage error
       }
 
-      // 3. Check window.APP_CONFIG
       if (typeof window.APP_CONFIG !== 'undefined' &&
           typeof window.APP_CONFIG.API_BASE_URL === 'string' &&
           window.APP_CONFIG.API_BASE_URL.trim() !== '') {
@@ -78,7 +63,6 @@ const Api = (() => {
         }
       }
 
-      // 4. Local development environment heuristic
       const hostname = window.location.hostname;
       const port = window.location.port;
       if ((hostname === 'localhost' || hostname === '127.0.0.1') && port && port !== '8080') {
@@ -89,9 +73,6 @@ const Api = (() => {
     return '';
   }
 
-  /**
-   * Normalizes and prefixes an API endpoint with the base URL.
-   */
   function formatUrl(endpoint) {
     if (!endpoint) return getBaseUrl();
     if (endpoint.startsWith('http://') || endpoint.startsWith('https://')) {
@@ -102,10 +83,33 @@ const Api = (() => {
     return base ? `${base}${cleanEndpoint}` : cleanEndpoint;
   }
 
-  /**
-   * Helper function to execute HTTP requests
-   */
-  async function request(endpoint, method = 'GET', data = null, requiresAuth = true) {
+  function handleUnauthorizedRedirect() {
+    const currentPath = window.location.pathname || '';
+    const isPublicPage = currentPath.endsWith('login.html') ||
+        currentPath.endsWith('register.html') ||
+        currentPath.endsWith('logout.html') ||
+        currentPath.endsWith('index.html') ||
+        currentPath.endsWith('about.html') ||
+        currentPath.endsWith('crop-info.html') ||
+        currentPath.endsWith('crop-disease-advisory.html') ||
+        currentPath.endsWith('equipment-irrigation.html') ||
+        currentPath.endsWith('forgot-password.html') ||
+        currentPath.endsWith('admin-register.html') ||
+        currentPath === '/' || currentPath === '';
+    if (!isPublicPage) {
+      window.location.href = '/login.html?expired=true';
+    }
+  }
+
+  async function resolveAuthToken() {
+    if (typeof Auth === 'undefined') return null;
+    if (typeof Auth.getAccessToken === 'function') {
+      return await Auth.getAccessToken();
+    }
+    return Auth.getToken();
+  }
+
+  async function request(endpoint, method = 'GET', data = null, requiresAuth = true, hasRetriedRefresh = false) {
     const url = formatUrl(endpoint);
     const headers = {
       'Content-Type': 'application/json',
@@ -113,17 +117,13 @@ const Api = (() => {
     };
 
     if (requiresAuth) {
-      const token = Auth.getToken();
+      const token = await resolveAuthToken();
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
       }
     }
 
-    const config = {
-      method,
-      headers
-    };
-
+    const config = { method, headers };
     if (data && (method === 'POST' || method === 'PUT' || method === 'PATCH')) {
       config.body = JSON.stringify(data);
     }
@@ -133,7 +133,7 @@ const Api = (() => {
     if (typeof AbortController !== 'undefined') {
       controller = new AbortController();
       config.signal = controller.signal;
-      timeoutId = setTimeout(() => controller.abort(), 15000);
+      timeoutId = setTimeout(() => controller.abort(), 35000);
     }
 
     try {
@@ -145,24 +145,22 @@ const Api = (() => {
 
       if (!response.ok) {
         if (response.status === 401 && requiresAuth) {
-          Auth.clearAuth();
-          const currentPath = window.location.pathname || '';
-          const isPublicPage = currentPath.endsWith('login.html') ||
-              currentPath.endsWith('register.html') ||
-              currentPath.endsWith('logout.html') ||
-              currentPath.endsWith('index.html') ||
-              currentPath.endsWith('about.html') ||
-              currentPath.endsWith('crop-info.html') ||
-              currentPath.endsWith('crop-disease-advisory.html') ||
-              currentPath.endsWith('equipment-irrigation.html') ||
-              currentPath.endsWith('forgot-password.html') ||
-              currentPath.endsWith('admin-register.html') ||
-              currentPath === '/' || currentPath === '';
-          if (!isPublicPage) {
-            window.location.href = '/login.html?expired=true';
+          if (!hasRetriedRefresh && typeof Auth !== 'undefined' && typeof Auth.refreshSession === 'function') {
+            const refreshedToken = await Auth.refreshSession();
+            if (refreshedToken) {
+              return await request(endpoint, method, data, requiresAuth, true);
+            }
           }
+          if (typeof Auth !== 'undefined') {
+            if (typeof Auth.signOutSupabase === 'function') {
+              await Auth.signOutSupabase();
+            } else {
+              Auth.clearAuth();
+            }
+          }
+          handleUnauthorizedRedirect();
         }
-        
+
         const errorMessage = responseData?.message ||
           (response.status === 404
             ? `HTTP Error 404: Endpoint not found at ${url}. Please verify your backend API base URL configuration.`
@@ -188,14 +186,14 @@ const Api = (() => {
     }
   }
 
-  async function upload(endpoint, formData, requiresAuth = true) {
+  async function upload(endpoint, formData, requiresAuth = true, hasRetriedRefresh = false) {
     const url = formatUrl(endpoint);
     const headers = {
       'Accept': 'application/json'
     };
 
     if (requiresAuth) {
-      const token = Auth.getToken();
+      const token = await resolveAuthToken();
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
       }
@@ -212,11 +210,20 @@ const Api = (() => {
 
       if (!response.ok) {
         if (response.status === 401 && requiresAuth) {
-          Auth.clearAuth();
-          const currentPath = window.location.pathname || '';
-          if (!currentPath.endsWith('login.html') && !currentPath.endsWith('register.html')) {
-            window.location.href = '/login.html?expired=true';
+          if (!hasRetriedRefresh && typeof Auth !== 'undefined' && typeof Auth.refreshSession === 'function') {
+            const refreshedToken = await Auth.refreshSession();
+            if (refreshedToken) {
+              return await upload(endpoint, formData, requiresAuth, true);
+            }
           }
+          if (typeof Auth !== 'undefined') {
+            if (typeof Auth.signOutSupabase === 'function') {
+              await Auth.signOutSupabase();
+            } else {
+              Auth.clearAuth();
+            }
+          }
+          handleUnauthorizedRedirect();
         }
         const errorMessage = responseData?.message ||
           (response.status === 404

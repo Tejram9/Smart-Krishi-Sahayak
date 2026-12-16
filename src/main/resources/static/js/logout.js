@@ -33,12 +33,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     console.warn('Error reading logout session cache:', e);
   }
 
-  // Double-check auth is completely cleared locally
+  // Ensure Supabase session and local storage auth are completely cleared
   if (typeof Auth !== 'undefined') {
-    Auth.clearAuth();
+    await Auth.signOutSupabase();
   } else {
     localStorage.removeItem('sks_jwt_token');
     localStorage.removeItem('sks_user_info');
+    localStorage.removeItem('sks_supabase_auth');
   }
 
   // Manage 5-second countdown

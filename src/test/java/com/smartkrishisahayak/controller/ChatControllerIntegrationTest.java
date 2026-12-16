@@ -11,7 +11,7 @@ import com.smartkrishisahayak.repository.ChatSessionRepository;
 import com.smartkrishisahayak.repository.CropRepository;
 import com.smartkrishisahayak.repository.UserRepository;
 import com.smartkrishisahayak.repository.VerifiedAgricultureContentRepository;
-import com.smartkrishisahayak.security.JwtService;
+import com.smartkrishisahayak.security.SupabaseTestJwtSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,13 +19,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -44,8 +44,6 @@ class ChatControllerIntegrationTest {
     @Autowired private ChatMessageRepository chatMessageRepository;
     @Autowired private CropRepository cropRepository;
     @Autowired private VerifiedAgricultureContentRepository contentRepository;
-    @Autowired private PasswordEncoder passwordEncoder;
-    @Autowired private JwtService jwtService;
 
     private String farmerAToken;
     private String farmerBToken;
@@ -54,20 +52,19 @@ class ChatControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        // Delete in FK-safe order: verified content -> crops -> chat messages -> sessions -> users
         contentRepository.deleteAll();
         cropRepository.deleteAll();
         chatMessageRepository.deleteAll();
         chatSessionRepository.deleteAll();
         userRepository.deleteAll();
 
-        farmerA = userRepository.save(new User("Ramesh Patil", "9000000001",
-                passwordEncoder.encode("Pass123"), PreferredLanguage.MR, UserRole.ROLE_FARMER));
-        farmerAToken = jwtService.generateTokenFromUserId(farmerA.getId(), farmerA.getRole().name(), farmerA.getMobileNumber());
+        farmerA = userRepository.save(new User(UUID.randomUUID(), "Ramesh Patil", "ramesh.chat@example.com",
+                "9000000001", PreferredLanguage.MR, UserRole.ROLE_FARMER));
+        farmerAToken = SupabaseTestJwtSupport.mintToken(farmerA);
 
-        farmerB = userRepository.save(new User("Suresh Sharma", "9000000002",
-                passwordEncoder.encode("Pass456"), PreferredLanguage.HI, UserRole.ROLE_FARMER));
-        farmerBToken = jwtService.generateTokenFromUserId(farmerB.getId(), farmerB.getRole().name(), farmerB.getMobileNumber());
+        farmerB = userRepository.save(new User(UUID.randomUUID(), "Suresh Sharma", "suresh.chat@example.com",
+                "9000000002", PreferredLanguage.HI, UserRole.ROLE_FARMER));
+        farmerBToken = SupabaseTestJwtSupport.mintToken(farmerB);
     }
 
     @Test

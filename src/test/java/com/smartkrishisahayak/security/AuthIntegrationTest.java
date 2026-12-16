@@ -1,11 +1,11 @@
 package com.smartkrishisahayak.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.smartkrishisahayak.dto.request.LoginRequest;
-import com.smartkrishisahayak.dto.request.RegisterRequest;
+import com.smartkrishisahayak.dto.request.SupabaseSyncRequest;
 import com.smartkrishisahayak.entity.User;
 import com.smartkrishisahayak.entity.enums.PreferredLanguage;
 import com.smartkrishisahayak.entity.enums.UserRole;
+import com.smartkrishisahayak.repository.UserLoginActivityRepository;
 import com.smartkrishisahayak.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -14,9 +14,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.math.BigDecimal;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -36,13 +39,7 @@ class AuthIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
-    private com.smartkrishisahayak.repository.UserLoginActivityRepository userLoginActivityRepository;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    @Autowired
-    private JwtService jwtService;
+    private UserLoginActivityRepository userLoginActivityRepository;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -56,154 +53,160 @@ class AuthIntegrationTest {
     }
 
     @Test
-    @DisplayName("1. Successful Farmer Registration")
-    void testFarmerRegistrationSuccess() throws Exception {
-        RegisterRequest request = new RegisterRequest("Ramesh Patil", "9876543210", "Farmer@123", PreferredLanguage.MR, "Nashik");
-        request.setEmail("ramesh@example.com");
-
-        mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.token").isNotEmpty())
-                .andExpect(jsonPath("$.data.role").value("ROLE_FARMER"))
-                .andExpect(jsonPath("$.data.mobileNumber").value("9876543210"));
-    }
-
-    @Test
-    @DisplayName("2. Duplicate Mobile and Email Rejection")
-    void testDuplicateRegistrationRejection() throws Exception {
-        User existingUser = new User("Existing Farmer", "9876543210", passwordEncoder.encode("Pass123"), PreferredLanguage.MR, UserRole.ROLE_FARMER);
-        existingUser.setEmail("existing@example.com");
-        userRepository.save(existingUser);
-
-        // Duplicate Mobile
-        RegisterRequest dupMobile = new RegisterRequest("New Farmer", "9876543210", "Pass12345", PreferredLanguage.EN, "Pune");
-        mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(dupMobile)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.message").value("Mobile number is already registered. Please login."));
-
-        // Duplicate Email
-        RegisterRequest dupEmail = new RegisterRequest("New Farmer 2", "9111111111", "Pass12345", PreferredLanguage.EN, "Pune");
-        dupEmail.setEmail("existing@example.com");
-        mockMvc.perform(post("/api/v1/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(dupEmail)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.message").value("Email address is already registered."));
-    }
-
-    @Test
-    @DisplayName("3. Password is BCrypt Hashed in Database")
-    void testPasswordIsBcryptHashed() {
-        User user = new User("Test User", "9988776655", passwordEncoder.encode("SecretPass123"), PreferredLanguage.EN, UserRole.ROLE_FARMER);
-        User savedUser = userRepository.save(user);
-
-        assertThat(savedUser.getPasswordHash()).isNotEqualTo("SecretPass123");
-        assertThat(passwordEncoder.matches("SecretPass123", savedUser.getPasswordHash())).isTrue();
-    }
-
-    @Test
-    @DisplayName("4. Login Success & JWT Generation")
-    void testLoginSuccess() throws Exception {
-        User user = new User("Valid Farmer", "9876543210", passwordEncoder.encode("Farmer@123"), PreferredLanguage.MR, UserRole.ROLE_FARMER);
-        userRepository.save(user);
-
-        LoginRequest loginRequest = new LoginRequest("9876543210", "Farmer@123");
-
-        mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(loginRequest)))
+    @DisplayName("1. Public /api/v1/auth/config exposes non-secret Supabase Auth settings")
+    void testPublicAuthConfig() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/config"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.token").isNotEmpty())
-                .andExpect(jsonPath("$.data.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.data.supabaseUrl").value("https://test-project.supabase.co"))
+                .andExpect(jsonPath("$.data.supabasePublishableKey").value("sb_publishable_test_key"))
+                .andExpect(jsonPath("$.data.authProvider").value("supabase"));
+    }
+
+    @Test
+    @DisplayName("2. Verified Supabase JWT provisions farmer via /api/v1/auth/sync and ignores spoofed role metadata")
+    void testSupabaseSyncProvisionsFarmerAndIgnoresSpoofedRole() throws Exception {
+        UUID supabaseUid = UUID.randomUUID();
+        String token = SupabaseTestJwtSupport.mintTokenWithUserMetadata(
+                supabaseUid,
+                "ramesh@example.com",
+                Map.of("role", "ROLE_ADMIN", "full_name", "Ramesh Patil")
+        );
+
+        SupabaseSyncRequest syncReq = new SupabaseSyncRequest();
+        syncReq.setFullName("Ramesh Patil");
+        syncReq.setMobileNumber("9876543210");
+        syncReq.setPreferredLanguage(PreferredLanguage.MR);
+        syncReq.setState("Maharashtra");
+        syncReq.setDistrict("Nashik");
+        syncReq.setLandSizeAcres(new BigDecimal("4.50"));
+        syncReq.setRecordLogin(true);
+
+        mockMvc.perform(post("/api/v1/auth/sync")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(syncReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.supabaseAuthUserId").value(supabaseUid.toString()))
+                .andExpect(jsonPath("$.data.role").value("ROLE_FARMER"))
+                .andExpect(jsonPath("$.data.mobileNumber").value("9876543210"))
+                .andExpect(jsonPath("$.data.district").value("Nashik"));
+
+        User saved = userRepository.findBySupabaseAuthUserId(supabaseUid).orElseThrow();
+        assertThat(saved.getPasswordHash()).isNull();
+        assertThat(saved.getRole()).isEqualTo(UserRole.ROLE_FARMER);
+    }
+
+    @Test
+    @DisplayName("3. Unverified email claim cannot link to pre-seeded administrator account")
+    void testUnverifiedEmailCannotHijackAdminAccount() throws Exception {
+        UUID attackerUid = UUID.randomUUID();
+        String unverifiedToken = SupabaseTestJwtSupport.mintToken(attackerUid, "admin@smartkrishi.gov.in", false);
+
+        mockMvc.perform(get("/api/v1/auth/me")
+                        .header("Authorization", "Bearer " + unverifiedToken))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.role").value("ROLE_FARMER"));
     }
 
     @Test
-    @DisplayName("5. Login Failure Returns HTTP 401")
-    void testLoginFailure() throws Exception {
-        User user = new User("Valid Farmer", "9876543210", passwordEncoder.encode("Farmer@123"), PreferredLanguage.MR, UserRole.ROLE_FARMER);
+    @DisplayName("4. Duplicate mobile number rejected on /api/v1/auth/sync")
+    void testDuplicateMobileRejectedOnSync() throws Exception {
+        User existing = new User(UUID.randomUUID(), "Existing Farmer", "existing@example.com", "9876543210", PreferredLanguage.MR, UserRole.ROLE_FARMER);
+        userRepository.save(existing);
+
+        UUID newUid = UUID.randomUUID();
+        String newToken = SupabaseTestJwtSupport.mintToken(newUid, "new.farmer@example.com");
+
+        SupabaseSyncRequest req = new SupabaseSyncRequest();
+        req.setFullName("New Farmer");
+        req.setMobileNumber("9876543210");
+
+        mockMvc.perform(post("/api/v1/auth/sync")
+                        .header("Authorization", "Bearer " + newToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    @DisplayName("5. Invalid, expired, wrong-issuer, wrong-audience, and untrusted JWTs are rejected with 401")
+    void testInvalidJwtVariantsRejected() throws Exception {
+        UUID uid = UUID.randomUUID();
+
+        for (String badToken : new String[]{
+                "invalid.jwt.token",
+                SupabaseTestJwtSupport.mintExpiredToken(uid, "expired@example.com"),
+                SupabaseTestJwtSupport.mintWrongIssuerToken(uid, "issuer@example.com"),
+                SupabaseTestJwtSupport.mintWrongAudienceToken(uid, "aud@example.com"),
+                SupabaseTestJwtSupport.mintUntrustedSignatureToken(uid, "sig@example.com")
+        }) {
+            mockMvc.perform(get("/api/v1/auth/me")
+                            .header("Authorization", "Bearer " + badToken))
+                    .andExpect(status().isUnauthorized())
+                    .andExpect(jsonPath("$.success").value(false));
+        }
+    }
+
+    @Test
+    @DisplayName("6. /api/v1/auth/me with verified Supabase JWT vs without JWT")
+    void testGetCurrentUserWithAndWithoutJwt() throws Exception {
+        UUID uid = UUID.randomUUID();
+        User user = new User(uid, "Ramesh Patil", "ramesh.me@example.com", "9876543211", PreferredLanguage.MR, UserRole.ROLE_FARMER);
         userRepository.save(user);
 
-        LoginRequest wrongPass = new LoginRequest("9876543210", "WrongPassword");
+        String token = SupabaseTestJwtSupport.mintToken(user);
 
-        mockMvc.perform(post("/api/v1/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(wrongPass)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.message").value("Invalid mobile number/email or password."));
-    }
-
-    @Test
-    @DisplayName("6. JWT Generation & 7. Validation")
-    void testJwtGenerationAndValidation() {
-        String token = jwtService.generateTokenFromUserId(100L, "ROLE_FARMER", "9876543210");
-        assertThat(token).isNotEmpty();
-        assertThat(jwtService.validateToken(token)).isTrue();
-        assertThat(jwtService.getUserIdFromJwt(token)).isEqualTo(100L);
-    }
-
-    @Test
-    @DisplayName("8. Invalid/Malformed Token Rejection")
-    void testInvalidTokenRejection() {
-        assertThat(jwtService.validateToken("invalid.jwt.token")).isFalse();
-    }
-
-    @Test
-    @DisplayName("9. /api/v1/auth/me with Valid JWT & 10. Without JWT")
-    void testGetCurrentUserWithAndWithoutJwt() throws Exception {
-        User user = new User("Ramesh Patil", "9876543210", passwordEncoder.encode("Pass123"), PreferredLanguage.MR, UserRole.ROLE_FARMER);
-        User savedUser = userRepository.save(user);
-
-        String token = jwtService.generateTokenFromUserId(savedUser.getId(), savedUser.getRole().name(), savedUser.getMobileNumber());
-
-        // Without JWT -> 401
         mockMvc.perform(get("/api/v1/auth/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false));
 
-        // With Valid JWT -> 200 OK
         mockMvc.perform(get("/api/v1/auth/me")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.fullName").value("Ramesh Patil"))
-                .andExpect(jsonPath("$.data.mobileNumber").value("9876543210"))
+                .andExpect(jsonPath("$.data.mobileNumber").value("9876543211"))
                 .andExpect(jsonPath("$.data.role").value("ROLE_FARMER"));
     }
 
     @Test
-    @DisplayName("11. Farmer Access & 12. Admin Access & 13. Role Authorization Protection")
-    void testRoleBasedAuthorization() throws Exception {
-        User farmerUser = new User("Farmer User", "9111111111", passwordEncoder.encode("Pass123"), PreferredLanguage.MR, UserRole.ROLE_FARMER);
+    @DisplayName("7. Farmer vs Admin role protection with Supabase JWTs & legacy auth deprecation")
+    void testRoleBasedAuthorizationAndLegacyEndpoints() throws Exception {
+        User farmerUser = new User(UUID.randomUUID(), "Farmer User", "farmer.role@example.com", "9111111111", PreferredLanguage.MR, UserRole.ROLE_FARMER);
         userRepository.save(farmerUser);
 
         User adminUser = userRepository.findByRole(UserRole.ROLE_ADMIN).stream().findFirst().orElseGet(() ->
-                userRepository.save(new User("Admin User", "9999999998", passwordEncoder.encode("AdminPass123"), PreferredLanguage.EN, UserRole.ROLE_ADMIN))
+                userRepository.save(new User(UUID.randomUUID(), "Admin User", "admin.role@smartkrishi.gov.in", "9999999998", PreferredLanguage.EN, UserRole.ROLE_ADMIN))
         );
+        if (adminUser.getSupabaseAuthUserId() == null) {
+            adminUser.setSupabaseAuthUserId(UUID.randomUUID());
+            adminUser = userRepository.save(adminUser);
+        }
 
-        String farmerToken = jwtService.generateTokenFromUserId(farmerUser.getId(), farmerUser.getRole().name(), farmerUser.getMobileNumber());
-        String adminToken = jwtService.generateTokenFromUserId(adminUser.getId(), adminUser.getRole().name(), adminUser.getMobileNumber());
+        String farmerToken = SupabaseTestJwtSupport.mintToken(farmerUser);
+        String adminToken = SupabaseTestJwtSupport.mintToken(adminUser);
 
-        // Farmer attempts Admin endpoint -> 403 Forbidden
         mockMvc.perform(get("/api/v1/admin/test")
                         .header("Authorization", "Bearer " + farmerToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false));
 
-        // Admin attempts Admin endpoint -> 200 OK
         mockMvc.perform(get("/api/v1/admin/test")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data").value("ADMIN_ACCESS_GRANTED"));
+                .andExpect(jsonPath("$.success").value(true));
+
+        mockMvc.perform(post("/api/v1/auth/register-admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isGone());
     }
 }

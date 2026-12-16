@@ -192,7 +192,7 @@ Every API endpoint returns a predictable envelope JSON format.
 ## 5. Chat Session & AI Message Endpoints (`/api/v1/chat`)
 
 > **Responsible AI & Knowledge-Grounded Architecture (Steps 5D & 5E):** The backend supports pluggable AI providers via `app.ai.provider` (`mock` or `gemini`). The message flow incorporates a deterministic safety and grounding pipeline:
-> 1. **Knowledge Retrieval (`AgricultureKnowledgeService`):** Scans the query for crop and topic names in English, Marathi, or Hindi, retrieving published advisory articles from MySQL (`verified_agriculture_content`).
+> 1. **Knowledge Retrieval (`AgricultureKnowledgeService`):** Scans the query for crop and topic names in English, Marathi, or Hindi, retrieving published advisory articles from PostgreSQL (`verified_agriculture_content`).
 > 2. **Safety & Risk Assessment (`AgricultureSafetyService`):**
 >    - **Off-Topic Detection:** Automatically redirects non-agricultural requests (sports, coding, politics, crypto) with polite native responses without LLM invocations.
 >    - **Risk Classification:** Classifies queries into `LOW_RISK`, `MEDIUM_RISK`, and `HIGH_RISK`.

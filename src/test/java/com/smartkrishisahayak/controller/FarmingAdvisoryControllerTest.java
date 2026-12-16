@@ -8,7 +8,7 @@ import com.smartkrishisahayak.entity.enums.PreferredLanguage;
 import com.smartkrishisahayak.entity.enums.UserRole;
 import com.smartkrishisahayak.repository.CropRepository;
 import com.smartkrishisahayak.repository.UserRepository;
-import com.smartkrishisahayak.security.JwtService;
+import com.smartkrishisahayak.security.SupabaseTestJwtSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,10 +16,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -43,25 +44,21 @@ class FarmingAdvisoryControllerTest {
     private CropRepository cropRepository;
 
     @Autowired
-    private JwtService jwtService;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    @Autowired
     private ObjectMapper objectMapper;
 
     private String farmerToken;
 
     @BeforeEach
     void setUp() {
-        User farmer = userRepository.findByMobileNumber("9876543210").orElseGet(() -> {
-            User u = new User("Ramesh Patil", "9876543210",
-                    passwordEncoder.encode("Password@123"), PreferredLanguage.MR, UserRole.ROLE_FARMER);
-            u.setEmail("ramesh@test.com");
-            return userRepository.save(u);
-        });
-        farmerToken = jwtService.generateTokenFromUserId(farmer.getId(), farmer.getRole().name(), farmer.getMobileNumber());
+        User farmer = userRepository.findByMobileNumber("9876543210").orElseGet(() ->
+                userRepository.save(new User(UUID.randomUUID(), "Ramesh Patil", "ramesh@test.com",
+                        "9876543210", PreferredLanguage.MR, UserRole.ROLE_FARMER))
+        );
+        if (farmer.getSupabaseAuthUserId() == null) {
+            farmer.setSupabaseAuthUserId(UUID.randomUUID());
+            farmer = userRepository.save(farmer);
+        }
+        farmerToken = SupabaseTestJwtSupport.mintToken(farmer);
 
         // Ensure crop is present for recommendation test
         if (cropRepository.count() == 0) {

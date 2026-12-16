@@ -9,7 +9,7 @@ import com.smartkrishisahayak.entity.enums.UserRole;
 import com.smartkrishisahayak.repository.CropRepository;
 import com.smartkrishisahayak.repository.UserRepository;
 import com.smartkrishisahayak.repository.VerifiedAgricultureContentRepository;
-import com.smartkrishisahayak.security.JwtService;
+import com.smartkrishisahayak.security.SupabaseTestJwtSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,9 +17,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -45,12 +46,6 @@ class CropControllerIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private ObjectMapper objectMapper;
 
     private String farmerToken;
@@ -65,13 +60,11 @@ class CropControllerIntegrationTest {
         cropRepository.deleteAll();
         userRepository.deleteAll();
 
-        // 1. Create Farmer user and JWT token
-        User farmer = new User("Ramesh Patil", "9876543210", passwordEncoder.encode("Pass123"), PreferredLanguage.MR, UserRole.ROLE_FARMER);
+        User farmer = new User(UUID.randomUUID(), "Ramesh Patil", "ramesh.crop@example.com", "9876543210", PreferredLanguage.MR, UserRole.ROLE_FARMER);
         User savedFarmer = userRepository.save(farmer);
-        farmerToken = jwtService.generateTokenFromUserId(savedFarmer.getId(), savedFarmer.getRole().name(), savedFarmer.getMobileNumber());
+        farmerToken = SupabaseTestJwtSupport.mintToken(savedFarmer);
 
-        // 2. Create Admin user for authoring verified content
-        adminUser = new User("System Admin", "9999999999", passwordEncoder.encode("AdminPass123"), PreferredLanguage.EN, UserRole.ROLE_ADMIN);
+        adminUser = new User(UUID.randomUUID(), "System Admin", "admin.crop@smartkrishi.gov.in", "9999999999", PreferredLanguage.EN, UserRole.ROLE_ADMIN);
         adminUser = userRepository.save(adminUser);
 
         // 3. Create Test Crops

@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
 /**
  * Implementation of {@link AgricultureKnowledgeService}.
  * <p>
- * Uses deterministic MySQL repository queries, multilingual keyword matching,
+ * Uses deterministic PostgreSQL repository queries, multilingual keyword matching,
  * and topic categorization to retrieve published verified agricultural content.
  */
 @Service

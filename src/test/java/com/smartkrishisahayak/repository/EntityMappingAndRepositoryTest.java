@@ -130,6 +130,15 @@ class EntityMappingAndRepositoryTest {
     @Autowired
     private DiseaseDetectionRepository diseaseDetectionRepository;
 
+    @Autowired
+    private UserLoginActivityRepository loginActivityRepository;
+
+    @Autowired
+    private UserReportRepository userReportRepository;
+
+    @Autowired
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
     @Test
     @DisplayName("Test DiseaseDetection Mapping and Repository Persistence")
     void testDiseaseDetectionMappingAndRepository() {
@@ -160,5 +169,42 @@ class EntityMappingAndRepositoryTest {
         assertThat(list).hasSize(1);
         assertThat(list.get(0).getCropName()).isEqualTo("Tomato");
         assertThat(diseaseDetectionRepository.countByUserId(farmer.getId())).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("Test UserLoginActivity, UserReport, and PasswordResetToken Repositories with Nullable Filter Criteria")
+    void testActivityReportAndResetTokenRepositories() {
+        User farmer = new User("विठ्ठल कदम", "9811223344", "$2a$10$hash", PreferredLanguage.MR, UserRole.ROLE_FARMER);
+        userRepository.save(farmer);
+
+        UserLoginActivity act = new UserLoginActivity(farmer, UserRole.ROLE_FARMER, java.time.LocalDateTime.now(), "127.0.0.1", "Mozilla/5.0");
+        loginActivityRepository.save(act);
+
+        List<UserLoginActivity> allNullFilters = loginActivityRepository.findFilteredActivities(
+                null, null, null, null, org.springframework.data.domain.PageRequest.of(0, 10));
+        assertThat(allNullFilters).hasSize(1);
+
+        List<UserLoginActivity> searchMatch = loginActivityRepository.findFilteredActivities(
+                UserRole.ROLE_FARMER, null, java.time.LocalDateTime.now().minusDays(1), "981122", org.springframework.data.domain.PageRequest.of(0, 10));
+        assertThat(searchMatch).hasSize(1);
+
+        UserReport report = new UserReport(farmer, com.smartkrishisahayak.entity.enums.ReportCategory.AGRICULTURE_DISEASE,
+                "Soybean rust query", "Need guidance for Akola district.");
+        userReportRepository.save(report);
+
+        List<UserReport> reportsNull = userReportRepository.findFilteredReports(
+                null, null, null, org.springframework.data.domain.PageRequest.of(0, 10));
+        assertThat(reportsNull).hasSize(1);
+
+        List<UserReport> reportsSearch = userReportRepository.findFilteredReports(
+                com.smartkrishisahayak.entity.enums.ReportStatus.PENDING,
+                com.smartkrishisahayak.entity.enums.ReportCategory.AGRICULTURE_DISEASE,
+                "soybean",
+                org.springframework.data.domain.PageRequest.of(0, 10));
+        assertThat(reportsSearch).hasSize(1);
+
+        PasswordResetToken resetToken = new PasswordResetToken(farmer, "token-pg-123456", java.time.LocalDateTime.now().plusHours(1));
+        passwordResetTokenRepository.save(resetToken);
+        assertThat(passwordResetTokenRepository.findByToken("token-pg-123456")).isPresent();
     }
 }

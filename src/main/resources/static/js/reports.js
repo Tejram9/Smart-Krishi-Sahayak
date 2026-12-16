@@ -2,7 +2,7 @@
  * Smart Krishi Sahayak - Farmer Support & Complaints Controller
  */
 document.addEventListener('DOMContentLoaded', async () => {
-  if (!Auth.requireAuthentication()) {
+  if (!(await Auth.requireAuthenticatedSession())) {
     return;
   }
 

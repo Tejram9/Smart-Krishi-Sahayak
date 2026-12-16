@@ -7,7 +7,6 @@ import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "password_reset_tokens", indexes = {
-        @Index(name = "idx_pwd_reset_token", columnList = "token", unique = true),
         @Index(name = "idx_pwd_reset_user_id", columnList = "user_id")
 })
 public class PasswordResetToken {

@@ -60,6 +60,27 @@ public class AdminController {
     }
 
     /**
+     * Server-side administrator-only role assignment (ROLE_FARMER / ROLE_ADMIN).
+     */
+    @PutMapping("/users/{userId}/role")
+    public ResponseEntity<ApiResponse<AdminUserResponse>> updateUserRole(
+            @PathVariable Long userId,
+            @RequestBody java.util.Map<String, String> payload,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        String roleStr = payload != null ? payload.get("role") : null;
+        com.smartkrishisahayak.entity.enums.UserRole targetRole;
+        try {
+            targetRole = roleStr != null
+                    ? com.smartkrishisahayak.entity.enums.UserRole.valueOf(roleStr.trim().toUpperCase())
+                    : null;
+        } catch (IllegalArgumentException ex) {
+            throw new com.smartkrishisahayak.exception.BadRequestException("Invalid role. Allowed values: ROLE_FARMER, ROLE_ADMIN.");
+        }
+        AdminUserResponse response = adminService.updateUserRole(userId, targetRole, principal != null ? principal.getId() : null);
+        return ResponseEntity.ok(ApiResponse.success("User role updated successfully.", response));
+    }
+
+    /**
      * Create a new crop entry in the catalog.
      */
     @PostMapping("/crops")

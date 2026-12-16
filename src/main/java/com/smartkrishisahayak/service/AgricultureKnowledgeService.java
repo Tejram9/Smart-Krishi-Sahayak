@@ -7,7 +7,7 @@ import com.smartkrishisahayak.entity.enums.PreferredLanguage;
 import java.util.List;
 
 /**
- * Service for retrieving verified agricultural knowledge from the MySQL database
+ * Service for retrieving verified agricultural knowledge from the PostgreSQL database
  * to ground AI responses in factual, curated farming guidelines.
  */
 public interface AgricultureKnowledgeService {

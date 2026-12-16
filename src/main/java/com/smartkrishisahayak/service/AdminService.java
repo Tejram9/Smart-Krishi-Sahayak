@@ -16,6 +16,8 @@ public interface AdminService {
 
     AdminUserResponse toggleUserStatus(Long userId);
 
+    AdminUserResponse updateUserRole(Long userId, com.smartkrishisahayak.entity.enums.UserRole targetRole, Long actingAdminId);
+
     CropDetailResponse createCrop(CropCreateUpdateRequest request);
 
     CropDetailResponse updateCrop(Long cropId, CropCreateUpdateRequest request);

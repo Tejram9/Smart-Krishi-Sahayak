@@ -4,8 +4,8 @@
  * Handles viewing, editing, validating, and updating the authenticated
  * farmer's personal profile and farm details across EN, MR, and HI.
  */
-document.addEventListener('DOMContentLoaded', () => {
-  if (!Auth.requireAuthentication()) return;
+document.addEventListener('DOMContentLoaded', async () => {
+  if (!(await Auth.requireAuthenticatedSession())) return;
 
   // DOM Elements
   const farmLoadingState = document.getElementById('farmLoadingState');

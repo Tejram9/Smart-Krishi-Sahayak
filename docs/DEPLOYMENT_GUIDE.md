@@ -21,7 +21,7 @@ This generates the executable FAT JAR file located at `target/smart-krishi-sahay
 ```ini
 [Unit]
 Description=Smart Krishi Sahayak Spring Boot Application
-After=syslog.target network.target mysql.service
+After=syslog.target network.target
 
 [Service]
 User=krishi
@@ -68,6 +68,6 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 1. **Enforce HTTPS / SSL:** Use Nginx reverse proxy with Certbot / Let's Encrypt SSL certificates.
 2. **Environment Secret Protection:** Ensure `.env` is readable only by the application service user (`chmod 600 .env`).
-3. **Database Privileges:** Restrict the MySQL database user to `SELECT`, `INSERT`, `UPDATE`, `DELETE` operations on `krishi_db` only. Do not use the MySQL `root` account in production.
+3. **Database Privileges & RLS:** Connect Spring Boot to Supabase PostgreSQL over TLS (`sslmode=require`, `prepareThreshold=0`) using environment variables, and enable Row Level Security (`supabase/migrations/20261201_001_schema_sync_and_rls.sql`) on all 10 tables so public Supabase PostgREST keys cannot read private farmer records or password hashes. Never use `ddl-auto=create` or `create-drop` in production (`JPA_DDL_AUTO=validate`).
 4. **CORS Restrictions:** Limit `allowedOrigins` in `CorsConfig` to exact domain names rather than wildcard `*`.
 5. **Rate Limiting:** Protect `/api/v1/chat/send` with rate-limiting buckets (e.g. Bucket4j) to prevent abuse or API exhaustion.

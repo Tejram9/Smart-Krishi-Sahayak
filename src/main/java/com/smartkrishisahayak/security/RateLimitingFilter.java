@@ -131,6 +131,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     }
 
     private int resolveLimitForPath(String path) {
+        if (path.startsWith("/api/v1/auth/sync")) {
+            return registerLimit;
+        }
         if (path.startsWith("/api/v1/auth/login")) {
             return loginLimit;
         }
@@ -146,6 +149,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     }
 
     private String resolveCategory(String path) {
+        if (path.startsWith("/api/v1/auth/sync")) return "sync";
         if (path.startsWith("/api/v1/auth/login")) return "login";
         if (path.startsWith("/api/v1/auth/register")) return "register";
         if (path.startsWith("/api/v1/auth/forgot-password") ||

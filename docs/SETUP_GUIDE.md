@@ -8,7 +8,7 @@ Before setting up the project locally, verify that the following tools are insta
 |---|---|---|
 | **JDK (Java Development Kit)** | Java 17 LTS or 21 LTS | `java -version` |
 | **Build Tool** | Apache Maven 3.8+ | `mvn -version` |
-| **Database** | MySQL Server 8.0+ | `mysql --version` |
+| **Database** | Supabase PostgreSQL 15+ | Supabase SQL Editor / `psql` |
 | **Version Control** | Git 2.x+ | `git --version` |
 | **Code Editor** | VS Code / IntelliJ IDEA / Eclipse | - |
 
@@ -19,12 +19,12 @@ Before setting up the project locally, verify that the following tools are insta
 Create a `.env` file in the root of `CEP_PROJECT/` (or set Environment Variables in your system). **Never commit the `.env` file to Git.**
 
 ```env
-# MySQL Database Configuration
-DB_HOST=localhost
-DB_PORT=3306
-DB_NAME=krishi_db
-DB_USERNAME=root
-DB_PASSWORD=your_mysql_password
+# Supabase PostgreSQL Database Configuration
+# Option A: Transaction Pooler URL (port 6543, recommended for IPv4 / Vercel)
+SPRING_DATASOURCE_URL=jdbc:postgresql://aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require&prepareThreshold=0
+DB_USERNAME=postgres.your_supabase_project_ref
+DB_PASSWORD=your_supabase_db_password
+JPA_DDL_AUTO=validate
 
 # Spring Security JWT Configuration
 # Set a 256-bit secret key for HMAC-SHA256 signing
@@ -82,23 +82,14 @@ curl -X GET http://localhost:8080/api/v1/auth/me \
 ```
 ---
 
-## 3. Database Initialization (MySQL)
+## 3. Database Initialization (Supabase PostgreSQL)
 
-1. Open your terminal or MySQL Workbench.
-2. Log into MySQL:
-   ```bash
-   mysql -u root -p
-   ```
-3. Execute the database initialization commands:
-   ```sql
-   CREATE DATABASE IF NOT EXISTS krishi_db
-   CHARACTER SET utf8mb4
-   COLLATE utf8mb4_unicode_ci;
+1. Open your **Supabase Dashboard -> SQL Editor**.
+2. Execute the safe, idempotent migration script [`supabase/migrations/20261201_001_schema_sync_and_rls.sql`](../supabase/migrations/20261201_001_schema_sync_and_rls.sql) to align all 9 core tables, create `disease_detections`, synchronize sequences, and configure Row Level Security (RLS).
+3. Run [`supabase/migrations/20261201_002_verify_schema_and_policies.sql`](../supabase/migrations/20261201_002_verify_schema_and_policies.sql) to confirm column types and RLS policies.
+4. Set `SPRING_DATASOURCE_URL` (with `sslmode=require&prepareThreshold=0`), `DB_USERNAME`, `DB_PASSWORD`, and `JPA_DDL_AUTO=validate` in `.env` (never commit `.env`).
 
-   SHOW DATABASES;
-   ```
-
-*(Note: Hibernate in Spring Boot will automatically create table structures upon application startup when `spring.jpa.hibernate.ddl-auto=update` is enabled).*
+*(Note: Never set `JPA_DDL_AUTO=create` or `create-drop` against Supabase; `validate` verifies the Hibernate schema safely without deleting data.)*
 
 ---
 

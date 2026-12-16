@@ -29,7 +29,7 @@ public class VerifiedAgricultureContent {
     @Column(name = "title", nullable = false, length = 200)
     private String title;
 
-    @Column(name = "content_body", nullable = false, columnDefinition = "MEDIUMTEXT")
+    @Column(name = "content_body", nullable = false, columnDefinition = "TEXT")
     private String contentBody;
 
     @Column(name = "category", nullable = false, length = 50)

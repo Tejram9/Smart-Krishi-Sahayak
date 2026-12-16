@@ -10,25 +10,28 @@ import org.springframework.security.core.userdetails.UserDetails;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 
 public class UserPrincipal implements UserDetails {
 
     private final Long id;
+    private final UUID supabaseAuthUserId;
     private final String fullName;
     private final String mobileNumber;
     private final String email;
-    private final String password;
     private final PreferredLanguage preferredLanguage;
     private final UserRole role;
     private final boolean enabled;
     private final Collection<? extends GrantedAuthority> authorities;
 
-    public UserPrincipal(Long id, String fullName, String mobileNumber, String email, String password, PreferredLanguage preferredLanguage, UserRole role, boolean enabled, Collection<? extends GrantedAuthority> authorities) {
+    public UserPrincipal(Long id, UUID supabaseAuthUserId, String fullName, String mobileNumber, String email,
+                         PreferredLanguage preferredLanguage, UserRole role, boolean enabled,
+                         Collection<? extends GrantedAuthority> authorities) {
         this.id = id;
+        this.supabaseAuthUserId = supabaseAuthUserId;
         this.fullName = fullName;
         this.mobileNumber = mobileNumber;
         this.email = email;
-        this.password = password;
         this.preferredLanguage = preferredLanguage;
         this.role = role;
         this.enabled = enabled;
@@ -42,10 +45,10 @@ public class UserPrincipal implements UserDetails {
 
         return new UserPrincipal(
                 user.getId(),
+                user.getSupabaseAuthUserId(),
                 user.getFullName(),
                 user.getMobileNumber(),
                 user.getEmail(),
-                user.getPasswordHash(),
                 user.getPreferredLanguage(),
                 user.getRole(),
                 user.isEnabled(),
@@ -55,6 +58,10 @@ public class UserPrincipal implements UserDetails {
 
     public Long getId() {
         return id;
+    }
+
+    public UUID getSupabaseAuthUserId() {
+        return supabaseAuthUserId;
     }
 
     public String getFullName() {
@@ -79,12 +86,15 @@ public class UserPrincipal implements UserDetails {
 
     @Override
     public String getUsername() {
-        return mobileNumber;
+        if (supabaseAuthUserId != null) {
+            return supabaseAuthUserId.toString();
+        }
+        return email != null ? email : mobileNumber;
     }
 
     @Override
     public String getPassword() {
-        return password;
+        return null;
     }
 
     @Override

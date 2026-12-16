@@ -1,8 +1,9 @@
 /**
  * Smart Krishi Sahayak - Registration Page Controller
  */
-document.addEventListener('DOMContentLoaded', () => {
-  if (Auth.isAuthenticated()) {
+document.addEventListener('DOMContentLoaded', async () => {
+  const existingSession = await Auth.ensureSession();
+  if (existingSession) {
     Auth.redirectByRole();
     return;
   }
@@ -323,8 +324,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const soilType = document.getElementById('soilType').value.trim();
 
       // Client-side validations
-      if (!fullName || !mobileNumber || !password || !confirmPassword || !district) {
-        showAlert(I18n.getTranslation('err_required') || 'Please fill in all required fields.', 'danger');
+      if (!fullName || !mobileNumber || !email || !password || !confirmPassword || !district) {
+        showAlert(I18n.getTranslation('err_required') || 'Please fill in all required fields (including email address).', 'danger');
+        return;
+      }
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        showAlert('Please enter a valid email address.', 'danger');
         return;
       }
 
@@ -346,13 +352,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const payload = {
         fullName,
         mobileNumber,
+        email,
         password,
         preferredLanguage,
         district,
         state
       };
 
-      if (email) payload.email = email;
       if (taluka) payload.taluka = taluka;
       if (village) payload.village = village;
       if (landSizeAcresVal) payload.landSizeAcres = parseFloat(landSizeAcresVal);
@@ -362,19 +368,25 @@ document.addEventListener('DOMContentLoaded', () => {
       Utils.setLoadingButton(submitBtn, true);
 
       try {
-        const response = await Api.post('/api/v1/auth/register', payload);
+        const result = await Auth.signUpFarmer(payload);
 
-        if (response && response.success) {
-          showAlert('Registration successful! Redirecting to login page...', 'success');
+        if (result && result.needsEmailVerification) {
+          showAlert(
+            'Account created! Please check your email inbox and click the verification link before logging in.',
+            'success'
+          );
           setTimeout(() => {
             window.location.href = 'login.html?registered=true';
-          }, 1500);
+          }, 2500);
         } else {
-          showAlert(response?.message || 'Registration failed. Please check input values.', 'danger');
+          showAlert('Registration successful! Loading your Farmer Dashboard...', 'success');
+          setTimeout(() => {
+            Auth.redirectByRole(result?.profile?.role || 'ROLE_FARMER');
+          }, 900);
         }
       } catch (error) {
-        console.error('Registration error:', error);
-        showAlert(error.message || 'Registration failed. Mobile number or email may already exist.', 'danger');
+        console.error('Supabase registration error:', error);
+        showAlert(error.message || 'Registration failed. Email or mobile number may already exist.', 'danger');
       } finally {
         Utils.setLoadingButton(submitBtn, false);
       }

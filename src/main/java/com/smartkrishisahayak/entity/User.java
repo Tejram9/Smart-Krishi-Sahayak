@@ -5,33 +5,42 @@ import com.smartkrishisahayak.entity.enums.PreferredLanguage;
 import com.smartkrishisahayak.entity.enums.UserRole;
 import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Entity
-@Table(name = "users", indexes = {
-        @Index(name = "idx_users_mobile", columnList = "mobile_number"),
-        @Index(name = "idx_users_email", columnList = "email")
-})
+@Table(name = "users")
 public class User {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "supabase_auth_user_id", unique = true)
+    @JdbcTypeCode(SqlTypes.UUID)
+    private UUID supabaseAuthUserId;
+
     @Column(name = "full_name", nullable = false, length = 100)
     private String fullName;
 
-    @Column(name = "mobile_number", nullable = false, unique = true, length = 15)
+    @Column(name = "mobile_number", unique = true, length = 15)
     private String mobileNumber;
 
     @Column(name = "email", unique = true, length = 100)
     private String email;
 
-    @Column(name = "password_hash", nullable = false, length = 255)
+    /**
+     * @deprecated Credentials are managed exclusively by Supabase Auth (auth.users).
+     * Retained nullable only for non-destructive backward compatibility with existing schemas.
+     */
+    @Deprecated
+    @Column(name = "password_hash", length = 255)
     @JsonIgnore
     private String passwordHash;
 
@@ -77,6 +86,16 @@ public class User {
     public User() {
     }
 
+    public User(UUID supabaseAuthUserId, String fullName, String email, String mobileNumber, PreferredLanguage preferredLanguage, UserRole role) {
+        this.supabaseAuthUserId = supabaseAuthUserId;
+        this.fullName = fullName;
+        this.email = email;
+        this.mobileNumber = mobileNumber;
+        this.preferredLanguage = preferredLanguage != null ? preferredLanguage : PreferredLanguage.MR;
+        this.role = role != null ? role : UserRole.ROLE_FARMER;
+        this.enabled = true;
+    }
+
     public User(String fullName, String mobileNumber, String passwordHash, PreferredLanguage preferredLanguage, UserRole role) {
         this.fullName = fullName;
         this.mobileNumber = mobileNumber;
@@ -115,6 +134,14 @@ public class User {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public UUID getSupabaseAuthUserId() {
+        return supabaseAuthUserId;
+    }
+
+    public void setSupabaseAuthUserId(UUID supabaseAuthUserId) {
+        this.supabaseAuthUserId = supabaseAuthUserId;
     }
 
     public String getFullName() {

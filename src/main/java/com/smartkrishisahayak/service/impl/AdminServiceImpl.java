@@ -91,6 +91,25 @@ public class AdminServiceImpl implements AdminService {
 
     @Override
     @Transactional
+    public AdminUserResponse updateUserRole(Long userId, UserRole targetRole, Long actingAdminId) {
+        if (targetRole == null) {
+            throw new com.smartkrishisahayak.exception.BadRequestException("Target role is required.");
+        }
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
+
+        if (actingAdminId != null && actingAdminId.equals(userId) && targetRole != UserRole.ROLE_ADMIN) {
+            throw new com.smartkrishisahayak.exception.BadRequestException("Administrators cannot remove their own ROLE_ADMIN privileges.");
+        }
+
+        user.setRole(targetRole);
+        User saved = userRepository.save(user);
+        log.info("Admin ID={} updated role for user ID={} to {}", actingAdminId, userId, targetRole);
+        return mapToAdminUserResponse(saved);
+    }
+
+    @Override
+    @Transactional
     public CropDetailResponse createCrop(CropCreateUpdateRequest request) {
         log.info("Admin creating new crop: {}", request.getNameEn());
         Crop crop = new Crop(

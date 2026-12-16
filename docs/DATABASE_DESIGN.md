@@ -2,13 +2,13 @@
 
 ## 1. Database Overview & Principles
 
-The **Smart Krishi Sahayak** system uses **MySQL 8.0** relational database management system. 
+The **Smart Krishi Sahayak** system uses **Supabase PostgreSQL 15+** as its single primary relational database.
 
 ### 1.1 Key Design Principles
 1. **Third Normal Form (3NF):** Schema is normalized to minimize redundancy and maintain data integrity.
-2. **Unified User Authentication:** A single `users` table handles both `FARMER` and `ADMIN` credentials, avoiding duplicated auth logic.
-3. **Native Multilingual (UTF-8) Support:** All text fields use `utf8mb4` character set and `utf8mb4_unicode_ci` collation to support Marathi (Devanagari), Hindi, and English characters without truncation or corruption.
-4. **Audit Fields:** Every entity table includes standardized `created_at` and `updated_at` timestamps managed automatically by JPA `@CreationTimestamp` and `@UpdateTimestamp`.
+2. **Unified User Authentication:** A single `users` table handles both `ROLE_FARMER` and `ROLE_ADMIN` credentials, avoiding duplicated auth logic.
+3. **Native Multilingual (UTF-8) Support:** PostgreSQL stores UTF-8 natively across all `VARCHAR` and `TEXT` columns to support Marathi (Devanagari), Hindi, and English without truncation or corruption.
+4. **Audit Fields & RLS Security:** Entities include `created_at` / `updated_at` timestamps, and Row Level Security (RLS) is enabled on all 10 tables in `public` schema via [`supabase/migrations/20261201_001_schema_sync_and_rls.sql`](../supabase/migrations/20261201_001_schema_sync_and_rls.sql).
 5. **Cascading Integrity:** Foreign keys enforce strict referential integrity (e.g. deleting a chat session cascades to its messages).
 
 ---
@@ -211,42 +211,16 @@ Curated articles and advisories published by administrators.
 | `crop_id` | `BIGINT` | `NULLABLE`, `FOREIGN KEY (crops.id) ON DELETE SET NULL` | Associated crop (if any) |
 | `author_admin_id` | `BIGINT` | `NOT NULL`, `FOREIGN KEY (users.id)` | Admin author ID |
 | `title` | `VARCHAR(200)` | `NOT NULL` | Article headline |
-| `content_body` | `MEDIUMTEXT` | `NOT NULL` | Article text / Markdown |
+| `content_body` | `TEXT` | `NOT NULL` | Article text / Markdown (PostgreSQL `TEXT`) |
 | `category` | `VARCHAR(50)` | `NOT NULL` | Pest Control, Fertilizer, Irrigation |
 | `language` | `VARCHAR(10)` | `NOT NULL` | `EN`, `MR`, `HI` |
 | `is_published` | `BOOLEAN` | `NOT NULL`, `DEFAULT TRUE` | Visibility flag |
-| `created_at` | `DATETIME` | `NOT NULL` | Creation timestamp |
-| `updated_at` | `DATETIME` | `NOT NULL` | Last update timestamp |
+| `created_at` | `TIMESTAMP` | `NOT NULL` | Creation timestamp |
+| `updated_at` | `TIMESTAMP` | `NOT NULL` | Last update timestamp |
 
 ---
 
-### 3.7 `disease_detection_records` Table (Phase B - Reserved)
-Stores leaf-image diagnosis history when Phase B is activated.
-
-| Column Name | Data Type | Constraints | Description |
-|---|---|---|---|
-| `id` | `BIGINT` | `PRIMARY KEY`, `AUTO_INCREMENT` | Record ID |
-| `user_id` | `BIGINT` | `NOT NULL`, `FOREIGN KEY (users.id) ON DELETE CASCADE` | Farmer ID |
-| `image_url` | `VARCHAR(255)` | `NOT NULL` | Path to uploaded leaf image |
-| `predicted_disease` | `VARCHAR(100)` | `NOT NULL` | Predicted condition |
-| `confidence_score` | `DECIMAL(4,3)` | `NOT NULL` | Prediction confidence (e.g. 0.945) |
-| `recommended_treatment` | `TEXT` | `NULLABLE` | Safety-verified treatment notes |
-| `created_at` | `DATETIME` | `NOT NULL` | Analysis timestamp |
-
----
-
-## 4. Initial Seed Data Requirements (DDL / DML SQL Script)
-
-```sql
--- Create Database with UTF-8 Support
-CREATE DATABASE IF NOT EXISTS krishi_db
-CHARACTER SET utf8mb4
-COLLATE utf8mb4_unicode_ci;
-
-USE krishi_db;
-
--- Initial Default Admin Account Seed (Password: Admin@123)
--- BCrypt Hash for 'Admin@123': $2a$10$e7xV6aN... (Generated during phase 1)
-INSERT INTO users (full_name, mobile_number, email, password_hash, preferred_language, role, enabled, created_at, updated_at)
-VALUES ('System Admin', '9999999999', 'admin@smartkrishi.gov.in', '$2a$10$wE0vJg1O1N6T9J3P7B7M7eQ2L5K4J3H2G1F0E9D8C7B6A5', 'EN', 'ROLE_ADMIN', TRUE, NOW(), NOW());
-```
+### 3.7 `disease_detections`, `user_login_activities`, `password_reset_tokens` & `user_reports`
+All 10 JPA entity tables are synchronized non-destructively (including PostgreSQL `BIGINT` identity sequences, `TEXT` content types, nullable `DOUBLE PRECISION` confidence in `disease_detections`, and Row Level Security policies) by running:
+- [`supabase/migrations/20261201_001_schema_sync_and_rls.sql`](../supabase/migrations/20261201_001_schema_sync_and_rls.sql)
+- [`supabase/migrations/20261201_002_verify_schema_and_policies.sql`](../supabase/migrations/20261201_002_verify_schema_and_policies.sql)

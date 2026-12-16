@@ -1,7 +1,5 @@
 package com.smartkrishisahayak.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.smartkrishisahayak.dto.request.AdminRegisterRequest;
 import com.smartkrishisahayak.dto.request.UserReportCreateRequest;
 import com.smartkrishisahayak.dto.response.UserReportResponse;
 import com.smartkrishisahayak.entity.User;
@@ -18,10 +16,11 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -41,16 +40,7 @@ class SecurityHardeningIntegrationTest {
     private UserRepository userRepository;
 
     @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    @Autowired
-    private JwtService jwtService;
-
-    @Autowired
     private ReportService reportService;
-
-    @Autowired
-    private ObjectMapper objectMapper;
 
     private User farmerA;
     private User farmerB;
@@ -62,26 +52,38 @@ class SecurityHardeningIntegrationTest {
     @BeforeEach
     void setUp() {
         farmerA = userRepository.findByMobileNumber("9800000001").orElseGet(() ->
-                userRepository.save(new User("Farmer Alpha", "9800000001",
-                        passwordEncoder.encode("SecretPass1"), PreferredLanguage.EN, UserRole.ROLE_FARMER))
+                userRepository.save(new User(UUID.randomUUID(), "Farmer Alpha", "farmer.alpha@example.com",
+                        "9800000001", PreferredLanguage.EN, UserRole.ROLE_FARMER))
         );
-        farmerAToken = jwtService.generateTokenFromUserId(farmerA.getId(), farmerA.getRole().name(), farmerA.getMobileNumber());
+        if (farmerA.getSupabaseAuthUserId() == null) {
+            farmerA.setSupabaseAuthUserId(UUID.randomUUID());
+            farmerA = userRepository.save(farmerA);
+        }
+        farmerAToken = SupabaseTestJwtSupport.mintToken(farmerA);
 
         farmerB = userRepository.findByMobileNumber("9800000002").orElseGet(() ->
-                userRepository.save(new User("Farmer Beta", "9800000002",
-                        passwordEncoder.encode("SecretPass2"), PreferredLanguage.EN, UserRole.ROLE_FARMER))
+                userRepository.save(new User(UUID.randomUUID(), "Farmer Beta", "farmer.beta@example.com",
+                        "9800000002", PreferredLanguage.EN, UserRole.ROLE_FARMER))
         );
-        farmerBToken = jwtService.generateTokenFromUserId(farmerB.getId(), farmerB.getRole().name(), farmerB.getMobileNumber());
+        if (farmerB.getSupabaseAuthUserId() == null) {
+            farmerB.setSupabaseAuthUserId(UUID.randomUUID());
+            farmerB = userRepository.save(farmerB);
+        }
+        farmerBToken = SupabaseTestJwtSupport.mintToken(farmerB);
 
         adminUser = userRepository.findByMobileNumber("9900000001").orElseGet(() ->
-                userRepository.save(new User("Admin Officer", "9900000001",
-                        passwordEncoder.encode("AdminPass1"), PreferredLanguage.EN, UserRole.ROLE_ADMIN))
+                userRepository.save(new User(UUID.randomUUID(), "Admin Officer", "admin.officer@smartkrishi.gov.in",
+                        "9900000001", PreferredLanguage.EN, UserRole.ROLE_ADMIN))
         );
-        adminToken = jwtService.generateTokenFromUserId(adminUser.getId(), adminUser.getRole().name(), adminUser.getMobileNumber());
+        if (adminUser.getSupabaseAuthUserId() == null) {
+            adminUser.setSupabaseAuthUserId(UUID.randomUUID());
+            adminUser = userRepository.save(adminUser);
+        }
+        adminToken = SupabaseTestJwtSupport.mintToken(adminUser);
     }
 
     @Test
-    @DisplayName("1. Security Headers: CSP, Clickjacking (X-Frame-Options), and MIME Sniffing are enforced")
+    @DisplayName("1. Security Headers: CSP includes Supabase connect-src, X-Frame-Options, and nosniff")
     void testSecurityHeadersEnforced() throws Exception {
         mockMvc.perform(get("/api/v1/health"))
                 .andExpect(status().isOk())
@@ -90,6 +92,7 @@ class SecurityHardeningIntegrationTest {
                 .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
                 .andExpect(header().exists("Content-Security-Policy"))
                 .andExpect(header().string("Content-Security-Policy", containsString("default-src 'self'")))
+                .andExpect(header().string("Content-Security-Policy", containsString("https://*.supabase.co")))
                 .andExpect(header().string("Content-Security-Policy", containsString("frame-ancestors 'none'")));
     }
 
@@ -141,13 +144,11 @@ class SecurityHardeningIntegrationTest {
         );
         UserReportResponse reportB = reportService.createReport(farmerB.getId(), createReq);
 
-        // Farmer A attempts to access Farmer B's report -> 403 Forbidden
         mockMvc.perform(get("/api/v1/reports/" + reportB.getId())
                         .header("Authorization", "Bearer " + farmerAToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false));
 
-        // Farmer B accesses their own report -> 200 OK
         mockMvc.perform(get("/api/v1/reports/" + reportB.getId())
                         .header("Authorization", "Bearer " + farmerBToken))
                 .andExpect(status().isOk())
@@ -156,20 +157,12 @@ class SecurityHardeningIntegrationTest {
     }
 
     @Test
-    @DisplayName("7. Admin Registration: Rejects invalid secret without leaking secret key in response")
-    void testAdminRegistrationRejectsInvalidKeyWithoutLeakage() throws Exception {
-        AdminRegisterRequest req = new AdminRegisterRequest(
-                "Fake Officer",
-                "fake.officer@example.com",
-                "9871112233",
-                "AdminSecret@123",
-                "WrongSecretKey123"
-        );
-
+    @DisplayName("7. Self-service Admin Registration is disabled (403 Forbidden) without secret leakage")
+    void testAdminRegistrationDisabledWithoutSecretLeakage() throws Exception {
         mockMvc.perform(post("/api/v1/auth/register-admin")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(req)))
-                .andExpect(status().isBadRequest())
+                        .content("{\"email\":\"attacker@example.com\",\"adminSecretKey\":\"guess\"}"))
+                .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message", not(containsString("KisanAdmin"))))
                 .andExpect(jsonPath("$.message", not(containsString("Admin@SecurePass"))));
@@ -178,7 +171,6 @@ class SecurityHardeningIntegrationTest {
     @Test
     @DisplayName("8. File Upload Security: Executable script disguised as image is rejected by magic byte check")
     void testMaliciousScriptDisguisedAsImageRejected() throws Exception {
-        // PHP webshell disguised with .jpg extension
         MockMultipartFile maliciousFile = new MockMultipartFile(
                 "image",
                 "shell.jpg",

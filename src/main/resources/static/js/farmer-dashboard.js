@@ -17,8 +17,8 @@ function sanitizeWeatherIcon(icon) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
-  // Enforce FARMER role requirement
-  if (!Auth.requireRole('ROLE_FARMER')) return;
+  // Enforce FARMER role requirement using verified Supabase session
+  if (!(await Auth.requireRoleSession('ROLE_FARMER'))) return;
 
   const profileLoading = document.getElementById('profileLoading');
   const profileContent = document.getElementById('profileContent');

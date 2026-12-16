@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @TestPropertySource(properties = {
         "app.security.rate-limiting.enabled=true",
-        "app.security.rate-limiting.login-limit=3"
+        "app.security.rate-limiting.register-limit=3"
 })
 class RateLimitingFilterTest {
 
@@ -26,21 +26,19 @@ class RateLimitingFilterTest {
     private MockMvc mockMvc;
 
     @Test
-    @DisplayName("Rate Limiter triggers HTTP 429 when threshold exceeded on /api/v1/auth/login")
-    void testRateLimitEnforcedOnLogin() throws Exception {
-        String payload = "{\"mobileNumberOrEmail\":\"9999999999\",\"password\":\"wrong\"}";
+    @DisplayName("Rate Limiter triggers HTTP 429 when threshold exceeded on /api/v1/auth/sync")
+    void testRateLimitEnforcedOnAuthSync() throws Exception {
+        String payload = "{\"fullName\":\"Test Farmer\"}";
 
-        // First 3 requests reach the controller
         for (int i = 0; i < 3; i++) {
-            mockMvc.perform(post("/api/v1/auth/login")
+            mockMvc.perform(post("/api/v1/auth/sync")
                             .header("X-Forwarded-For", "192.168.1.100")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(payload))
-                    .andExpect(status().isBadRequest()); // bad credentials
+                    .andExpect(status().isUnauthorized());
         }
 
-        // 4th request exceeds the limit -> 429 Too Many Requests
-        mockMvc.perform(post("/api/v1/auth/login")
+        mockMvc.perform(post("/api/v1/auth/sync")
                         .header("X-Forwarded-For", "192.168.1.100")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(payload))

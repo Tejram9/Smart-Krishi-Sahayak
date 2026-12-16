@@ -5,10 +5,12 @@ import com.smartkrishisahayak.entity.enums.UserRole;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 public class UserProfileResponse {
 
     private Long userId;
+    private UUID supabaseAuthUserId;
     private String fullName;
     private String mobileNumber;
     private String email;
@@ -36,6 +38,14 @@ public class UserProfileResponse {
 
     public void setUserId(Long userId) {
         this.userId = userId;
+    }
+
+    public UUID getSupabaseAuthUserId() {
+        return supabaseAuthUserId;
+    }
+
+    public void setSupabaseAuthUserId(UUID supabaseAuthUserId) {
+        this.supabaseAuthUserId = supabaseAuthUserId;
     }
 
     public String getFullName() {

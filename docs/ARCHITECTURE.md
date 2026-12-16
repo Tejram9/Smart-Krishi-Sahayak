@@ -30,7 +30,7 @@ graph TD
     end
 
     subgraph DataStore ["Persistence Tier"]
-        MYSQL[("MySQL 8.0 Database")]
+        PG[("Supabase PostgreSQL Database")]
     end
 
     subgraph External ["External Services"]
@@ -50,7 +50,7 @@ graph TD
     CTRL --> SVC
     SVC --> AI_IF
     SVC --> REPO
-    REPO --> MYSQL
+    REPO --> PG
 
     %% AI Abstraction
     AI_IF -->|Live Mode| LLM
@@ -80,8 +80,8 @@ graph TD
    - Extends `JpaRepository<Entity, ID>` for database CRUD operations.
    - Defines custom JPQL and native SQL queries for performance-critical lookups (e.g., chat session queries, admin metrics).
 
-4. **Database Tier (MySQL):**
-   - Stores normalized tables configured with UTF-8 character encoding (`utf8mb4_unicode_ci`) to natively support Marathi, Hindi, and English script.
+4. **Database Tier (Supabase PostgreSQL):**
+   - Stores normalized tables in UTF-8 encoding with Row Level Security (RLS) to natively support Marathi, Hindi, and English script.
 
 ---
 
@@ -160,7 +160,7 @@ com.smartkrishisahayak
 │       ├── AuthServiceImpl.java
 │       ├── FarmerProfileServiceImpl.java
 │       ├── ChatServiceImpl.java
-│       ├── AgricultureKnowledgeServiceImpl.java # MySQL-backed deterministic knowledge retrieval
+│       ├── AgricultureKnowledgeServiceImpl.java # PostgreSQL-backed deterministic knowledge retrieval
 │       ├── AgricultureSafetyServiceImpl.java    # Rule-based safety & referral engine
 │       ├── MockAiChatServiceImpl.java # Offline / Development AI implementation
 │       ├── GeminiAiChatServiceImpl.java # Google Gemini 1.5 Flash grounded implementation
@@ -228,7 +228,7 @@ sequenceDiagram
     participant FE as Web / Mobile Frontend
     participant SEC as Spring Security / JwtFilter
     participant AUTH as AuthController
-    participant DB as MySQL Database
+    participant DB as Supabase PostgreSQL Database
 
     Farmer->>FE: Enter Credentials (Mobile/Email + Password)
     FE->>AUTH: POST /api/v1/auth/login
@@ -278,7 +278,7 @@ sequenceDiagram
     participant KS as AgricultureKnowledgeService
     participant SS as AgricultureSafetyService
     participant AI as AiChatService (Gemini / Mock)
-    participant DB as MySQL (Chat & Knowledge)
+    participant DB as Supabase PostgreSQL (Chat & Knowledge)
 
     Farmer->>CS: POST /api/v1/chat/sessions/{id}/messages
     CS->>KS: buildGroundedContext(query, language)
@@ -309,7 +309,7 @@ Agricultural queries are deterministically classified into risk tiers:
 - **`HIGH_RISK`**: Exact pesticide/chemical dosage requests, mixing multiple chemicals (tank mixes), lethal toxicity, severe crop failure. Responses mandate consultation with a local Krishi Seva Kendra or Agriculture Extension Officer.
 
 ### 6.3 Knowledge-Based Confidence States
-Retrieval confidence is evaluated against the MySQL knowledge base:
+Retrieval confidence is evaluated against the PostgreSQL knowledge base:
 - **`SUPPORTED`**: Published verified agricultural content exists and matches the crop and topic.
 - **`PARTIAL`**: Crop matched, but topic is generic or partially answered.
 - **`UNSUPPORTED`**: No verified knowledge records found in the database. Gemini is prompted to explicitly disclose that verified data is unavailable and refer to local agricultural extension officers.
@@ -347,5 +347,5 @@ For Phase B, leaf-image disease diagnosis will be required. We evaluated four po
 |---|---|---|
 | **LLM API Rate Limits / Failure** | Chatbot fails or hangs UI. | Implement fallback to `MockAiChatServiceImpl` with retry policies and short HTTP timeouts (5s). |
 | **Exposure of API Keys** | Security breach / financial loss. | Keep secrets out of code. Use `.env` and `System.getenv("AI_API_KEY")`. Add `.env` to `.gitignore`. |
-| **Non-UTF8 Database Encoding** | Marathi / Hindi characters corrupt into `???`. | Force database connection URL parameter: `jdbc:mysql://localhost:3306/krishi_db?useUnicode=true&characterEncoding=UTF-8`. |
+| **Non-UTF8 Database Encoding** | Marathi / Hindi characters corrupt into `???`. | Use PostgreSQL UTF-8 database encoding and `UTF-8` servlet/JDBC encoding. |
 | **CORS Errors with Mobile App** | Mobile client blocked by backend. | Configure global `CorsConfig` in Spring Security to allow cross-origin headers during development. |
